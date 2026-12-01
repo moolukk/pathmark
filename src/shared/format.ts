@@ -1,4 +1,17 @@
-import type { BoundingBox } from './types';
+import type { ActiveRecordingState, BoundingBox } from './types';
+
+/**
+ * Computes active recorded elapsed milliseconds excluding paused durations.
+ */
+export function computeActiveElapsedMs(
+  state: Pick<ActiveRecordingState, 'status' | 'startedAtMs' | 'pausedAtMs' | 'accumulatedPausedMs'>,
+  nowMs: number = Date.now(),
+): number {
+  if (!state.startedAtMs) return 0;
+  const effectiveNow =
+    state.status === 'paused' && state.pausedAtMs !== null ? state.pausedAtMs : nowMs;
+  return Math.max(0, effectiveNow - state.startedAtMs - (state.accumulatedPausedMs || 0));
+}
 
 /**
  * Formats elapsed milliseconds as mm:ss (or hh:mm:ss when >= 1 hour).

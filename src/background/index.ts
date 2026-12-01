@@ -26,6 +26,8 @@ const IDLE_STATE: ActiveRecordingState = {
   windowId: null,
   studioTabId: null,
   startedAtMs: null,
+  pausedAtMs: null,
+  accumulatedPausedMs: 0,
   annotationCount: 0,
   startUrl: null,
 };
@@ -48,6 +50,9 @@ async function updateActionBadge(state: ActiveRecordingState): Promise<void> {
   if (state.status === 'recording') {
     await chrome.action.setBadgeText({ text: 'REC' }).catch(() => {});
     await chrome.action.setBadgeBackgroundColor({ color: '#EF4444' }).catch(() => {});
+  } else if (state.status === 'paused') {
+    await chrome.action.setBadgeText({ text: 'II' }).catch(() => {});
+    await chrome.action.setBadgeBackgroundColor({ color: '#F59E0B' }).catch(() => {});
   } else if (state.status === 'stopping') {
     await chrome.action.setBadgeText({ text: '...' }).catch(() => {});
     await chrome.action.setBadgeBackgroundColor({ color: '#64748B' }).catch(() => {});
@@ -73,7 +78,8 @@ async function broadcastState(state: ActiveRecordingState): Promise<void> {
   const message: ExtensionMessage = { type: 'STATE_UPDATED', state };
   void chrome.runtime.sendMessage(message).catch(() => {});
 
-  if (state.status === 'recording' && state.mode === 'tab' && state.tabId !== null) {
+  const isLiveSession = state.status === 'recording' || state.status === 'paused';
+  if (isLiveSession && state.mode === 'tab' && state.tabId !== null) {
     await ensureContentScriptInTab(state.tabId);
     void chrome.tabs.sendMessage(state.tabId, message).catch(() => {});
     return;
@@ -83,7 +89,7 @@ async function broadcastState(state: ActiveRecordingState): Promise<void> {
   const tabs = await chrome.tabs.query({}).catch(() => []);
   for (const tab of tabs) {
     if (tab.id && isInjectableWebUrl(tab.url)) {
-      if (state.status === 'recording') {
+      if (isLiveSession) {
         await ensureContentScriptInTab(tab.id);
       }
       void chrome.tabs.sendMessage(tab.id, message).catch(() => {});
@@ -198,6 +204,8 @@ async function startTabRecording(params: {
     windowId: params.windowId,
     studioTabId: null,
     startedAtMs,
+    pausedAtMs: null,
+    accumulatedPausedMs: 0,
     annotationCount: 0,
     startUrl: params.url,
   };
@@ -241,8 +249,84 @@ async function startDisplayRecordingFromStudio(
     windowId: null,
     studioTabId: senderTabId ?? null,
     startedAtMs: params.startedAtMs,
+    pausedAtMs: null,
+    accumulatedPausedMs: 0,
     annotationCount: 0,
     startUrl: params.url,
+  };
+  await setState(nextState);
+  return nextState;
+}
+
+async function pauseActiveRecording(): Promise<ActiveRecordingState> {
+  const state = await getState();
+  if (state.status !== 'recording' || !state.sessionId) {
+    return state;
+  }
+
+  if (state.mode === 'tab') {
+    const res = await sendToOffscreenWithRetry<null>({ type: 'OFFSCREEN_PAUSE_CAPTURE' });
+    if (!res.ok) {
+      throw new Error(res.error || '无法暂停标签页录制');
+    }
+  } else if (state.studioTabId !== null) {
+    const res = (await chrome.tabs.sendMessage(state.studioTabId, {
+      type: 'STUDIO_PAUSE_CAPTURE',
+    } satisfies ExtensionMessage)) as MessageResponse<null> | undefined;
+    if (!res?.ok) {
+      throw new Error(res?.error || '无法暂停屏幕录制');
+    }
+  } else {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'STUDIO_PAUSE_CAPTURE',
+    } satisfies ExtensionMessage)) as MessageResponse<null> | undefined;
+    if (!res?.ok) {
+      throw new Error(res?.error || '无法暂停屏幕录制');
+    }
+  }
+
+  const nextState: ActiveRecordingState = {
+    ...state,
+    status: 'paused',
+    pausedAtMs: Date.now(),
+  };
+  await setState(nextState);
+  return nextState;
+}
+
+async function resumeActiveRecording(): Promise<ActiveRecordingState> {
+  const state = await getState();
+  if (state.status !== 'paused' || !state.sessionId) {
+    return state;
+  }
+
+  if (state.mode === 'tab') {
+    const res = await sendToOffscreenWithRetry<null>({ type: 'OFFSCREEN_RESUME_CAPTURE' });
+    if (!res.ok) {
+      throw new Error(res.error || '无法继续标签页录制');
+    }
+  } else if (state.studioTabId !== null) {
+    const res = (await chrome.tabs.sendMessage(state.studioTabId, {
+      type: 'STUDIO_RESUME_CAPTURE',
+    } satisfies ExtensionMessage)) as MessageResponse<null> | undefined;
+    if (!res?.ok) {
+      throw new Error(res?.error || '无法继续屏幕录制');
+    }
+  } else {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'STUDIO_RESUME_CAPTURE',
+    } satisfies ExtensionMessage)) as MessageResponse<null> | undefined;
+    if (!res?.ok) {
+      throw new Error(res?.error || '无法继续屏幕录制');
+    }
+  }
+
+  const pausedDelta = state.pausedAtMs !== null ? Math.max(0, Date.now() - state.pausedAtMs) : 0;
+  const nextState: ActiveRecordingState = {
+    ...state,
+    status: 'recording',
+    pausedAtMs: null,
+    accumulatedPausedMs: (state.accumulatedPausedMs || 0) + pausedDelta,
   };
   await setState(nextState);
   return nextState;
@@ -342,7 +426,7 @@ async function saveAnnotationRecord(
   senderTab?: chrome.tabs.Tab,
 ): Promise<AnnotationRecord> {
   const state = await getState();
-  if (state.status !== 'recording' || !state.sessionId) {
+  if ((state.status !== 'recording' && state.status !== 'paused') || !state.sessionId) {
     throw new Error('当前没有正在进行的录制会话');
   }
 
@@ -379,14 +463,15 @@ async function saveAnnotationRecord(
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   void getState().then((state) => {
-    if (state.status === 'recording' && state.mode === 'tab' && state.tabId === tabId) {
+    const isLive = state.status === 'recording' || state.status === 'paused';
+    if (isLive && state.mode === 'tab' && state.tabId === tabId) {
       void stopActiveRecording().catch(() => {
         void setState({ ...IDLE_STATE });
         void closeOffscreenDocument();
       });
     }
     if (state.studioTabId !== null && tabId === state.studioTabId) {
-      if (state.status === 'recording' && state.mode === 'display') {
+      if (isLive && state.mode === 'display') {
         void setState({ ...IDLE_STATE });
       }
     }
@@ -396,7 +481,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 chrome.commands.onCommand.addListener((command) => {
   if (command !== 'toggle-annotation') return;
   void getState().then(async (state) => {
-    if (state.status !== 'recording') return;
+    if (state.status !== 'recording' && state.status !== 'paused') return;
     const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!activeTab?.id) return;
     if (state.mode === 'tab' && state.tabId !== activeTab.id) return;
@@ -436,6 +521,12 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
       case 'START_DISPLAY_RECORDING_FROM_STUDIO':
         return await startDisplayRecordingFromStudio(message, sender.tab?.id);
 
+      case 'PAUSE_RECORDING':
+        return await pauseActiveRecording();
+
+      case 'RESUME_RECORDING':
+        return await resumeActiveRecording();
+
       case 'STOP_RECORDING':
         return await stopActiveRecording();
 
@@ -467,7 +558,11 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
   // Ignore messages intended exclusively for offscreen/studio/content listeners
   if (
     message.type === 'OFFSCREEN_START_CAPTURE' ||
+    message.type === 'OFFSCREEN_PAUSE_CAPTURE' ||
+    message.type === 'OFFSCREEN_RESUME_CAPTURE' ||
     message.type === 'OFFSCREEN_STOP_CAPTURE' ||
+    message.type === 'STUDIO_PAUSE_CAPTURE' ||
+    message.type === 'STUDIO_RESUME_CAPTURE' ||
     message.type === 'STUDIO_STOP_CAPTURE' ||
     message.type === 'CAPTURE_STREAM_FRAME' ||
     message.type === 'PING_CONTENT' ||

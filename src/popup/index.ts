@@ -1,5 +1,5 @@
 import { listSessions } from '../shared/db';
-import { formatElapsedTime, isInjectableWebUrl } from '../shared/format';
+import { computeActiveElapsedMs, formatElapsedTime, isInjectableWebUrl } from '../shared/format';
 import type { ActiveRecordingState, ExtensionMessage, MessageResponse } from '../shared/types';
 
 const idlePanel = document.getElementById('idlePanel') as HTMLDivElement;
@@ -7,6 +7,7 @@ const recordingPanel = document.getElementById('recordingPanel') as HTMLDivEleme
 const startTabBtn = document.getElementById('startTabBtn') as HTMLButtonElement;
 const startDisplayBtn = document.getElementById('startDisplayBtn') as HTMLButtonElement;
 const triggerAnnotateBtn = document.getElementById('triggerAnnotateBtn') as HTMLButtonElement;
+const togglePauseBtn = document.getElementById('togglePauseBtn') as HTMLButtonElement;
 const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
 const openReviewBtn = document.getElementById('openReviewBtn') as HTMLButtonElement;
 const errorBox = document.getElementById('errorBox') as HTMLDivElement;
@@ -16,6 +17,7 @@ const recUrl = document.getElementById('recUrl') as HTMLDivElement;
 const historyList = document.getElementById('historyList') as HTMLDivElement;
 
 let timerHandle: number | null = null;
+let currentState: ActiveRecordingState | null = null;
 
 function showError(msg: string): void {
   errorBox.textContent = msg;
@@ -28,21 +30,30 @@ function clearError(): void {
 }
 
 function renderState(state: ActiveRecordingState): void {
+  currentState = state;
   if (timerHandle !== null) {
     window.clearInterval(timerHandle);
     timerHandle = null;
   }
 
-  if (state.status === 'recording' && state.startedAtMs) {
+  if ((state.status === 'recording' || state.status === 'paused') && state.startedAtMs) {
     idlePanel.hidden = true;
     recordingPanel.hidden = false;
     recCount.textContent = `${state.annotationCount} 处标注`;
     recUrl.textContent = state.startUrl || '';
+    const isPaused = state.status === 'paused';
+    togglePauseBtn.textContent = isPaused ? '继续录制' : '暂停录制';
+    togglePauseBtn.style.background = isPaused ? '#d97706' : '#1e293b';
+    togglePauseBtn.style.color = isPaused ? '#ffffff' : '#e2e8f0';
+
     const updateClock = () => {
-      recTimer.textContent = formatElapsedTime(Date.now() - state.startedAtMs!);
+      const formatted = formatElapsedTime(computeActiveElapsedMs(state));
+      recTimer.textContent = isPaused ? `${formatted} (已暂停)` : formatted;
     };
     updateClock();
-    timerHandle = window.setInterval(updateClock, 300);
+    if (!isPaused) {
+      timerHandle = window.setInterval(updateClock, 300);
+    }
   } else {
     idlePanel.hidden = false;
     recordingPanel.hidden = true;
@@ -129,6 +140,12 @@ triggerAnnotateBtn.addEventListener('click', async () => {
       .catch(() => {});
   }
   window.close();
+});
+
+togglePauseBtn.addEventListener('click', async () => {
+  if (!currentState) return;
+  const type = currentState.status === 'paused' ? 'RESUME_RECORDING' : 'PAUSE_RECORDING';
+  await chrome.runtime.sendMessage({ type } satisfies ExtensionMessage);
 });
 
 stopBtn.addEventListener('click', async () => {

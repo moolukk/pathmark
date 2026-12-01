@@ -53,6 +53,26 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
     return true;
   }
 
+  if (message.type === 'OFFSCREEN_PAUSE_CAPTURE') {
+    if (!engine) {
+      sendResponse({ ok: false, error: 'No active offscreen recording' });
+      return false;
+    }
+    engine.pause();
+    sendResponse({ ok: true, data: null });
+    return false;
+  }
+
+  if (message.type === 'OFFSCREEN_RESUME_CAPTURE') {
+    if (!engine) {
+      sendResponse({ ok: false, error: 'No active offscreen recording' });
+      return false;
+    }
+    engine.resume();
+    sendResponse({ ok: true, data: null });
+    return false;
+  }
+
   if (message.type === 'OFFSCREEN_STOP_CAPTURE') {
     if (!engine) {
       sendResponse({ ok: false, error: 'No active offscreen recording' });

@@ -2,6 +2,7 @@ import { RecordingEngine } from '../recorder/engine';
 import type { ExtensionMessage, MessageResponse } from '../shared/types';
 
 const startBtn = document.getElementById('startBtn') as HTMLButtonElement;
+const pauseBtn = document.getElementById('pauseBtn') as HTMLButtonElement;
 const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
 const includeAudio = document.getElementById('includeAudio') as HTMLInputElement;
 const statusText = document.getElementById('statusText') as HTMLDivElement;
@@ -14,6 +15,17 @@ const returnTitle = params.get('returnTitle') || '';
 
 let engine: RecordingEngine | null = null;
 let finalizing = false;
+let isPaused = false;
+
+function syncPauseUi(paused: boolean): void {
+  isPaused = paused;
+  pauseBtn.textContent = paused ? '继续录制' : '暂停录制';
+  if (paused) {
+    setStatus('录制已暂停，点击“继续录制”或通过页面悬浮条恢复。', 'normal');
+  } else {
+    setStatus('正在录制中… 你可以切回目标页面使用 Alt+A 随时标注。', 'recording');
+  }
+}
 
 function setStatus(msg: string, variant: 'normal' | 'error' | 'recording' = 'normal'): void {
   statusText.textContent = msg;
@@ -80,8 +92,9 @@ startBtn.addEventListener('click', async () => {
     }
 
     startBtn.hidden = true;
+    pauseBtn.hidden = false;
     stopBtn.hidden = false;
-    setStatus('正在录制中… 你可以切回目标页面使用 Alt+A 随时标注。', 'recording');
+    syncPauseUi(false);
 
     if (returnTabId && Number.isFinite(returnTabId)) {
       await chrome.tabs.update(returnTabId, { active: true }).catch(() => {});
@@ -93,11 +106,39 @@ startBtn.addEventListener('click', async () => {
   }
 });
 
+pauseBtn.addEventListener('click', () => {
+  if (!engine || finalizing) return;
+  const type = isPaused ? 'RESUME_RECORDING' : 'PAUSE_RECORDING';
+  void chrome.runtime.sendMessage({ type } satisfies ExtensionMessage);
+});
+
 stopBtn.addEventListener('click', () => {
   void finishRecording();
 });
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
+  if (message.type === 'STUDIO_PAUSE_CAPTURE') {
+    if (!engine) {
+      sendResponse({ ok: false, error: 'No active studio recording' });
+      return false;
+    }
+    engine.pause();
+    syncPauseUi(true);
+    sendResponse({ ok: true, data: null });
+    return false;
+  }
+
+  if (message.type === 'STUDIO_RESUME_CAPTURE') {
+    if (!engine) {
+      sendResponse({ ok: false, error: 'No active studio recording' });
+      return false;
+    }
+    engine.resume();
+    syncPauseUi(false);
+    sendResponse({ ok: true, data: null });
+    return false;
+  }
+
   if (message.type === 'STUDIO_STOP_CAPTURE') {
     void finishRecording().then(() => sendResponse({ ok: true, data: null }));
     return true;

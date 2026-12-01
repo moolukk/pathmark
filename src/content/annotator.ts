@@ -9,8 +9,24 @@ export interface AnnotationOverlayOptions {
   onCancel: () => void;
 }
 
+const BACKDROP_STYLE_ATTR = 'data-pathmark-top-layer-style';
+
+function ensureDialogBackdropStyle(): void {
+  if (document.querySelector(`style[${BACKDROP_STYLE_ATTR}="true"]`)) {
+    return;
+  }
+  const style = document.createElement('style');
+  style.setAttribute(BACKDROP_STYLE_ATTR, 'true');
+  style.textContent = `
+    dialog[data-pathmark-annotator="true"]::backdrop {
+      background: transparent !important;
+    }
+  `;
+  (document.head || document.documentElement).appendChild(style);
+}
+
 export class AnnotatorOverlay {
-  private host: HTMLDivElement | null = null;
+  private dialog: HTMLDialogElement | null = null;
   private boxEl: HTMLDivElement | null = null;
   private badgeEl: HTMLSpanElement | null = null;
   private popoverEl: HTMLDivElement | null = null;
@@ -32,11 +48,21 @@ export class AnnotatorOverlay {
   }
 
   public mount(): void {
-    const host = document.createElement('div');
-    host.setAttribute('data-pathmark-annotator', 'true');
-    host.style.cssText = 'all: initial; position: fixed; inset: 0; z-index: 2147483647;';
+    ensureDialogBackdropStyle();
 
-    const shadow = host.attachShadow({ mode: 'open' });
+    // Native <dialog>.showModal() enters the Top Layer ABOVE every page modal/popover/z-index
+    // and escapes inertness imposed by any underlying <dialog>.showModal() or Radix focus trap.
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('data-pathmark-annotator', 'true');
+    dialog.style.cssText =
+      'all: initial; position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; border: none; padding: 0; margin: 0; background: transparent; overflow: visible; z-index: 2147483647; pointer-events: auto;';
+
+    const shadowHost = document.createElement('div');
+    shadowHost.setAttribute('data-pathmark-annotator-shadow', 'true');
+    shadowHost.style.cssText = 'position: fixed; inset: 0; width: 100vw; height: 100vh;';
+    dialog.appendChild(shadowHost);
+
+    const shadow = shadowHost.attachShadow({ mode: 'open' });
     const hasBackdrop = Boolean(this.options.rawDataUrl);
 
     shadow.innerHTML = `
@@ -242,7 +268,7 @@ export class AnnotatorOverlay {
       </div>
     `;
 
-    this.host = host;
+    this.dialog = dialog;
     const backdrop = shadow.querySelector('.backdrop') as HTMLDivElement;
     this.boxEl = shadow.querySelector('.selection-box') as HTMLDivElement;
     this.badgeEl = shadow.querySelector('.box-badge') as HTMLSpanElement;
@@ -252,8 +278,19 @@ export class AnnotatorOverlay {
     this.submitBtn = shadow.querySelector('.btn-submit') as HTMLButtonElement;
     const cancelBtn = shadow.querySelector('.btn-cancel') as HTMLButtonElement;
 
+    // Prevent host page focus-traps (Radix/React FocusLock) from stealing focus
+    dialog.addEventListener('focusin', (e) => e.stopPropagation());
+    dialog.addEventListener('focusout', (e) => e.stopPropagation());
+    dialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      this.cancel();
+    });
+
     this.bindEvents(backdrop, cancelBtn);
-    (document.body || document.documentElement).appendChild(host);
+    document.documentElement.appendChild(dialog);
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
   }
 
   private bindEvents(backdrop: HTMLDivElement, cancelBtn: HTMLButtonElement): void {
@@ -365,7 +402,6 @@ export class AnnotatorOverlay {
     this.boxEl.style.width = `${box.width}px`;
     this.boxEl.style.height = `${box.height}px`;
 
-    // Keep #N badge inside viewport if box is near top edge
     this.badgeEl.style.top = box.y < 30 ? '4px' : '-26px';
     this.badgeEl.style.left = box.y < 30 ? '4px' : '-3px';
   }
@@ -443,8 +479,13 @@ export class AnnotatorOverlay {
       window.removeEventListener('keydown', this.escListener, { capture: true });
       this.escListener = null;
     }
-    this.host?.remove();
-    this.host = null;
+    if (this.dialog) {
+      if (this.dialog.open) {
+        this.dialog.close();
+      }
+      this.dialog.remove();
+    }
+    this.dialog = null;
     this.boxEl = null;
     this.badgeEl = null;
     this.popoverEl = null;

@@ -44,7 +44,20 @@ function startFixtureServer() {
     <div style="margin-top:32px; padding:24px; background:#fff; border:1px solid #cbd5e1; border-radius:12px; width:420px;">
       <input id="email" type="text" placeholder="输入邮箱" style="padding:8px 12px; width:220px;" />
       <a id="next-link" href="/step2" style="display:inline-block; margin-left:12px; padding:10px 16px; background:#0f172a; color:#fff; border-radius:8px; text-decoration:none;">进入下一步</a>
+      <button id="open-modal-btn" type="button" style="margin-top:12px; padding:8px 14px; background:#4f46e5; color:#fff; border:none; border-radius:8px;">打开顶部弹窗</button>
     </div>
+    <dialog id="demo-modal" style="width:420px; padding:24px; border-radius:14px; border:1px solid #cbd5e1;">
+      <h2 style="margin-top:0;">Create a slot</h2>
+      <input id="modal-input" type="text" placeholder="What will it keep?" style="width:100%; padding:8px;" />
+    </dialog>
+    <script>
+      document.getElementById('open-modal-btn').addEventListener('click', () => {
+        document.body.style.pointerEvents = 'none';
+        const dlg = document.getElementById('demo-modal');
+        dlg.style.pointerEvents = 'auto';
+        dlg.showModal();
+      });
+    </script>
   </body>
 </html>`);
   });
@@ -141,6 +154,30 @@ async function runTabCaptureScenario(baseUrl) {
     assert.equal(await unrelatedPage.locator('[data-pathmark-hud="true"]').count(), 0);
 
     await targetPage.waitForTimeout(1300);
+
+    // Pause recording via HUD, verify paused state & frozen clock, then resume
+    await targetPage.evaluate(() => {
+      const host = document.querySelector('[data-pathmark-hud="true"]');
+      host?.shadowRoot?.querySelector('.btn-pause')?.click();
+    });
+    await targetPage.waitForFunction(() => {
+      const host = document.querySelector('[data-pathmark-hud="true"]');
+      return host?.shadowRoot?.querySelector('.btn-pause')?.textContent === '继续';
+    }, { timeout: 5000 });
+    await targetPage.waitForTimeout(1200);
+    await targetPage.evaluate(() => {
+      const host = document.querySelector('[data-pathmark-hud="true"]');
+      host?.shadowRoot?.querySelector('.btn-pause')?.click();
+    });
+    await targetPage.waitForFunction(() => {
+      const host = document.querySelector('[data-pathmark-hud="true"]');
+      return host?.shadowRoot?.querySelector('.btn-pause')?.textContent === '暂停';
+    }, { timeout: 5000 });
+
+    // Open a native <dialog>.showModal() with body pointer-events:none (Top Layer modal test)
+    await targetPage.click('#open-modal-btn');
+    await targetPage.waitForFunction(() => document.getElementById('demo-modal')?.open === true);
+
     await targetPage.keyboard.press('Alt+a');
     const annotator = targetPage.locator('[data-pathmark-annotator="true"]');
     await annotator.waitFor({ state: 'attached', timeout: 10_000 });
@@ -150,11 +187,15 @@ async function runTabCaptureScenario(baseUrl) {
     await targetPage.mouse.move(360, 230, { steps: 5 });
     await targetPage.mouse.up();
 
-    const textarea = annotator.locator('textarea');
+    const textarea = targetPage.locator('[data-pathmark-annotator-shadow="true"] textarea');
     await textarea.waitFor({ state: 'visible', timeout: 5000 });
-    await textarea.fill('tabCapture 模式首屏红框标注');
+    await textarea.fill('tabCapture 顶部弹窗上方红框标注');
     await textarea.press('Enter');
     await annotator.waitFor({ state: 'detached', timeout: 5000 });
+
+    // Underlying page modal must stay open after annotation completes
+    const modalStillOpen = await targetPage.evaluate(() => document.getElementById('demo-modal')?.open === true);
+    assert.equal(modalStillOpen, true, 'Underlying page dialog should stay open after annotation');
 
     const reviewPromise = context.waitForEvent('page', {
       predicate: (p) => p.url().includes('/review.html'),
@@ -245,7 +286,7 @@ async function runDisplayCaptureScenario(baseUrl) {
     await annotatorHost.waitFor({ state: 'attached', timeout: 10_000 });
 
     const frozenStatus = await appPage.evaluate(() => {
-      const host = document.querySelector('[data-pathmark-annotator="true"]');
+      const host = document.querySelector('[data-pathmark-annotator-shadow="true"]');
       const img = host?.shadowRoot?.querySelector('.frozen-img');
       return img ? { complete: img.complete, width: img.naturalWidth } : null;
     });
@@ -256,7 +297,7 @@ async function runDisplayCaptureScenario(baseUrl) {
     await appPage.mouse.move(380, 240, { steps: 6 });
     await appPage.mouse.up();
 
-    const textarea = annotatorHost.locator('textarea');
+    const textarea = appPage.locator('[data-pathmark-annotator-shadow="true"] textarea');
     await textarea.waitFor({ state: 'visible', timeout: 5000 });
     await textarea.fill('第一步引导按钮太小，不易发现');
     await textarea.press('Enter');
@@ -284,7 +325,7 @@ async function runDisplayCaptureScenario(baseUrl) {
 
     await textarea.waitFor({ state: 'visible', timeout: 5000 });
     await textarea.fill('结算按钮与提示文案间距偏窄');
-    await annotatorHost.locator('.btn-submit').click();
+    await appPage.locator('[data-pathmark-annotator-shadow="true"] .btn-submit').click();
     await annotatorHost.waitFor({ state: 'detached', timeout: 5000 });
 
     // Stop recording and verify review studio

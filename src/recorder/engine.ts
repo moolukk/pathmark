@@ -40,6 +40,8 @@ export class RecordingEngine {
 
   private chunkIndex = 0;
   private totalBytes = 0;
+  private pausedAtMs: number | null = null;
+  private accumulatedPausedMs = 0;
   private writeChain: Promise<void> = Promise.resolve();
   private stopped = false;
   private stopPromise: Promise<RecordingResult> | null = null;
@@ -89,7 +91,7 @@ export class RecordingEngine {
     this.recorder.onstop = async () => {
       await this.writeChain;
       this.cleanupTracks();
-      const durationMs = Math.max(0, Date.now() - this.startedAtMs);
+      const durationMs = this.computeDurationMs();
       const result: RecordingResult = {
         sessionId: this.sessionId,
         durationMs,
@@ -113,6 +115,29 @@ export class RecordingEngine {
 
   public getMimeType(): string {
     return this.recorder.mimeType || this.mimeType || 'video/webm';
+  }
+
+  public pause(): void {
+    if (this.recorder.state === 'recording') {
+      this.recorder.pause();
+      this.pausedAtMs = Date.now();
+    }
+  }
+
+  public resume(): void {
+    if (this.recorder.state === 'paused') {
+      if (this.pausedAtMs !== null) {
+        this.accumulatedPausedMs += Math.max(0, Date.now() - this.pausedAtMs);
+        this.pausedAtMs = null;
+      }
+      this.recorder.resume();
+    }
+  }
+
+  private computeDurationMs(): number {
+    const activePauseMs =
+      this.pausedAtMs !== null ? Math.max(0, Date.now() - this.pausedAtMs) : 0;
+    return Math.max(0, Date.now() - this.startedAtMs - this.accumulatedPausedMs - activePauseMs);
   }
 
   public captureFrameDataUrl(): string | null {
@@ -142,7 +167,7 @@ export class RecordingEngine {
           this.cleanupTracks();
           resolve({
             sessionId: this.sessionId,
-            durationMs: Math.max(0, Date.now() - this.startedAtMs),
+            durationMs: this.computeDurationMs(),
             mimeType: this.getMimeType(),
             videoSizeBytes: this.totalBytes,
           });

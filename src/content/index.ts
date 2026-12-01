@@ -1,4 +1,4 @@
-import { formatElapsedTime } from '../shared/format';
+import { computeActiveElapsedMs, formatElapsedTime } from '../shared/format';
 import type {
   ActiveRecordingState,
   BoundingBox,
@@ -37,13 +37,18 @@ function initPathMarkContent(): void {
     onAnnotate: () => {
       void enterAnnotationMode();
     },
+    onTogglePause: () => {
+      if (!currentState) return;
+      const type = currentState.status === 'paused' ? 'RESUME_RECORDING' : 'PAUSE_RECORDING';
+      void chrome.runtime.sendMessage({ type } satisfies ExtensionMessage);
+    },
     onStop: () => {
       void chrome.runtime.sendMessage({ type: 'STOP_RECORDING' } satisfies ExtensionMessage);
     },
   });
 
   function isActiveForThisTab(state: ActiveRecordingState | null): boolean {
-    if (!state || state.status !== 'recording' || !state.startedAtMs) {
+    if (!state || (state.status !== 'recording' && state.status !== 'paused') || !state.startedAtMs) {
       return false;
     }
     if (state.mode === 'display') {
@@ -55,7 +60,7 @@ function initPathMarkContent(): void {
   function applyState(state: ActiveRecordingState): void {
     currentState = state;
     if (isActiveForThisTab(state)) {
-      hud.mount(state.startedAtMs!, state.annotationCount);
+      hud.mount(state);
     } else {
       activeOverlay?.unmount();
       activeOverlay = null;
@@ -80,7 +85,7 @@ function initPathMarkContent(): void {
     if (!isActiveForThisTab(currentState) || !currentState?.startedAtMs) return;
 
     enteringOverlay = true;
-    const capturedElapsedMs = Math.max(0, Date.now() - currentState.startedAtMs);
+    const capturedElapsedMs = computeActiveElapsedMs(currentState);
     const capturedUrl = window.location.href;
     const capturedTitle = document.title;
     const nextNumber = currentState.annotationCount + 1;

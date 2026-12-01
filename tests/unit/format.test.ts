@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeActiveElapsedMs,
   dataUrlToBlob,
   formatElapsedTime,
   formatFileStamp,
@@ -47,6 +48,31 @@ describe('format helpers', () => {
     const ts = new Date(2026, 11, 1, 9, 5, 7).getTime();
     expect(formatFileStamp(ts)).toBe('20261201-090507');
     expect(formatReadableDateTime(ts)).toBe('2026-12-01 09:05:07');
+  });
+
+  it('computes active elapsed time excluding paused intervals', () => {
+    expect(
+      computeActiveElapsedMs(
+        { status: 'recording', startedAtMs: 1000, pausedAtMs: null, accumulatedPausedMs: 0 },
+        6000,
+      ),
+    ).toBe(5000);
+
+    // Paused at 6000ms; even at 20000ms elapsed remains frozen at 5000ms
+    expect(
+      computeActiveElapsedMs(
+        { status: 'paused', startedAtMs: 1000, pausedAtMs: 6000, accumulatedPausedMs: 0 },
+        20_000,
+      ),
+    ).toBe(5000);
+
+    // Resumed after 14000ms pause; at 23000ms active elapsed is 5000 + 3000 = 8000ms
+    expect(
+      computeActiveElapsedMs(
+        { status: 'recording', startedAtMs: 1000, pausedAtMs: null, accumulatedPausedMs: 14_000 },
+        23_000,
+      ),
+    ).toBe(8000);
   });
 
   it('identifies injectable http/https URLs only', () => {

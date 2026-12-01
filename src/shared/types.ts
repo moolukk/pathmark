@@ -1,6 +1,6 @@
 export type CaptureMode = 'tab' | 'display';
 
-export type RecordingStatus = 'idle' | 'recording' | 'stopping';
+export type RecordingStatus = 'idle' | 'recording' | 'paused' | 'stopping';
 
 export interface ActiveRecordingState {
   status: RecordingStatus;
@@ -10,6 +10,8 @@ export interface ActiveRecordingState {
   windowId: number | null;
   studioTabId: number | null;
   startedAtMs: number | null;
+  pausedAtMs: number | null;
+  accumulatedPausedMs: number;
   annotationCount: number;
   startUrl: string | null;
 }
@@ -68,11 +70,17 @@ export type ExtensionMessage =
   | { type: 'START_TAB_RECORDING'; tabId: number; windowId: number; url: string; title: string }
   | { type: 'START_DISPLAY_RECORDING_FROM_STUDIO'; sessionId: string; startedAtMs: number; url: string; title: string; studioTabId?: number }
   | { type: 'OPEN_DISPLAY_STUDIO' }
+  | { type: 'PAUSE_RECORDING' }
+  | { type: 'RESUME_RECORDING' }
   | { type: 'STOP_RECORDING' }
   | { type: 'OFFSCREEN_START_CAPTURE'; sessionId: string; streamId: string; startedAtMs: number }
+  | { type: 'OFFSCREEN_PAUSE_CAPTURE' }
+  | { type: 'OFFSCREEN_RESUME_CAPTURE' }
   | { type: 'OFFSCREEN_STOP_CAPTURE' }
   | { type: 'OFFSCREEN_RECORDING_READY'; sessionId: string }
   | { type: 'OFFSCREEN_CAPTURE_ERROR'; sessionId: string; error: string }
+  | { type: 'STUDIO_PAUSE_CAPTURE' }
+  | { type: 'STUDIO_RESUME_CAPTURE' }
   | { type: 'STUDIO_STOP_CAPTURE' }
   | { type: 'RECORDING_FINISHED'; sessionId: string; durationMs: number; mimeType: string; videoSizeBytes: number }
   | { type: 'CAPTURE_VISIBLE_TAB' }

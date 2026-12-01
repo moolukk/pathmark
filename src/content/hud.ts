@@ -1,38 +1,64 @@
-import { clamp, formatElapsedTime } from '../shared/format';
+import { clamp, computeActiveElapsedMs, formatElapsedTime } from '../shared/format';
+import type { ActiveRecordingState } from '../shared/types';
 
 export interface HudCallbacks {
   onAnnotate: () => void;
+  onTogglePause: () => void;
   onStop: () => void;
+}
+
+function safeShowPopover(el: HTMLElement): void {
+  try {
+    if (typeof el.showPopover === 'function' && !el.matches(':popover-open')) {
+      el.showPopover();
+    }
+  } catch {
+    // Fallback to fixed z-index when Popover API is unavailable
+  }
+}
+
+function safeHidePopover(el: HTMLElement): void {
+  try {
+    if (typeof el.hidePopover === 'function' && el.matches(':popover-open')) {
+      el.hidePopover();
+    }
+  } catch {
+    // Ignore
+  }
 }
 
 export class RecordingHud {
   private host: HTMLDivElement | null = null;
   private pill: HTMLDivElement | null = null;
+  private dotEl: HTMLSpanElement | null = null;
   private timerEl: HTMLSpanElement | null = null;
   private countEl: HTMLSpanElement | null = null;
+  private pauseBtn: HTMLButtonElement | null = null;
   private toastEl: HTMLDivElement | null = null;
   private intervalId: number | null = null;
   private toastTimerId: number | null = null;
-  private startedAtMs = 0;
-  private annotationCount = 0;
+  private toggleListener: ((e: Event) => void) | null = null;
+  private hiddenForCapture = false;
+  private state: ActiveRecordingState | null = null;
   private readonly callbacks: HudCallbacks;
 
   constructor(callbacks: HudCallbacks) {
     this.callbacks = callbacks;
   }
 
-  public mount(startedAtMs: number, annotationCount: number): void {
-    this.startedAtMs = startedAtMs;
-    this.annotationCount = annotationCount;
+  public mount(state: ActiveRecordingState): void {
+    this.state = state;
 
     if (this.host) {
-      this.updateCount(annotationCount);
+      this.syncVisuals();
       return;
     }
 
     const host = document.createElement('div');
     host.setAttribute('data-pathmark-hud', 'true');
-    host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; top: 0; left: 0; pointer-events: none;';
+    host.setAttribute('popover', 'manual');
+    host.style.cssText =
+      'all: initial; position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; border: none; padding: 0; margin: 0; background: transparent; overflow: visible; z-index: 2147483646; pointer-events: none;';
 
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `
@@ -45,14 +71,14 @@ export class RecordingHud {
           pointer-events: auto;
           display: inline-flex;
           align-items: center;
-          gap: 10px;
+          gap: 8px;
           padding: 7px 10px 7px 12px;
-          background: rgba(15, 23, 42, 0.92);
+          background: rgba(15, 23, 42, 0.94);
           backdrop-filter: blur(10px);
           color: #f8fafc;
-          border: 1px solid rgba(255, 255, 255, 0.14);
+          border: 1px solid rgba(255, 255, 255, 0.16);
           border-radius: 999px;
-          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
           font-size: 12px;
           user-select: none;
         }
@@ -72,6 +98,11 @@ export class RecordingHud {
           box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
           animation: pulse 1.5s infinite;
         }
+        .dot.paused {
+          background: #f59e0b;
+          animation: none;
+          box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+        }
         @keyframes pulse {
           0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
           70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
@@ -82,6 +113,10 @@ export class RecordingHud {
           font-weight: 700;
           letter-spacing: 0.02em;
           color: #f8fafc;
+          white-space: nowrap;
+        }
+        .timer.paused {
+          color: #fcd34d;
         }
         .count {
           padding: 2px 7px;
@@ -90,6 +125,7 @@ export class RecordingHud {
           color: #cbd5e1;
           font-size: 11px;
           font-weight: 600;
+          white-space: nowrap;
         }
         button {
           border: none;
@@ -98,13 +134,25 @@ export class RecordingHud {
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
+          white-space: nowrap;
           transition: transform 0.1s ease, filter 0.15s ease;
         }
         button:hover { filter: brightness(1.1); }
         button:active { transform: scale(0.97); }
+        button:disabled { opacity: 0.55; cursor: wait; }
         .btn-annotate {
           background: #ef4444;
           color: #ffffff;
+        }
+        .btn-pause {
+          background: #1e293b;
+          color: #f8fafc;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+        .btn-pause.paused {
+          background: #d97706;
+          color: #ffffff;
+          border-color: transparent;
         }
         .btn-stop {
           background: #334155;
@@ -139,6 +187,7 @@ export class RecordingHud {
           <span class="count">0 处标注</span>
         </div>
         <button class="btn-annotate" type="button">框选标注 (Alt+A)</button>
+        <button class="btn-pause" type="button">暂停</button>
         <button class="btn-stop" type="button">结束并导出</button>
       </div>
       <div class="toast" aria-live="polite"></div>
@@ -146,8 +195,10 @@ export class RecordingHud {
 
     this.host = host;
     this.pill = shadow.querySelector('.pill');
+    this.dotEl = shadow.querySelector('.dot');
     this.timerEl = shadow.querySelector('.timer');
     this.countEl = shadow.querySelector('.count');
+    this.pauseBtn = shadow.querySelector('.btn-pause');
     this.toastEl = shadow.querySelector('.toast');
 
     const annotateBtn = shadow.querySelector('.btn-annotate') as HTMLButtonElement;
@@ -159,6 +210,11 @@ export class RecordingHud {
       this.callbacks.onAnnotate();
     });
 
+    this.pauseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onTogglePause();
+    });
+
     stopBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       stopBtn.disabled = true;
@@ -167,11 +223,26 @@ export class RecordingHud {
     });
 
     this.enableDrag(dragHandle);
-    (document.body || document.documentElement).appendChild(host);
+    document.documentElement.appendChild(host);
+    safeShowPopover(host);
 
-    this.updateTimer();
-    this.updateCount(this.annotationCount);
+    // Keep HUD above newly opened page popovers in the Top Layer
+    this.toggleListener = (event: Event) => {
+      if (!this.host || this.hiddenForCapture || event.target === this.host) return;
+      if ((event as ToggleEvent).newState === 'open') {
+        this.promoteToTopLayer();
+      }
+    };
+    document.addEventListener('toggle', this.toggleListener, { capture: true });
+
+    this.syncVisuals();
     this.intervalId = window.setInterval(() => this.updateTimer(), 250);
+  }
+
+  public promoteToTopLayer(): void {
+    if (!this.host || this.hiddenForCapture) return;
+    safeHidePopover(this.host);
+    safeShowPopover(this.host);
   }
 
   private enableDrag(handle: HTMLElement): void {
@@ -207,21 +278,49 @@ export class RecordingHud {
     handle.addEventListener('pointercancel', endDrag);
   }
 
+  private syncVisuals(): void {
+    if (!this.state) return;
+    const isPaused = this.state.status === 'paused';
+
+    if (this.dotEl) {
+      this.dotEl.classList.toggle('paused', isPaused);
+    }
+    if (this.timerEl) {
+      this.timerEl.classList.toggle('paused', isPaused);
+    }
+    if (this.pauseBtn) {
+      this.pauseBtn.classList.toggle('paused', isPaused);
+      this.pauseBtn.textContent = isPaused ? '继续' : '暂停';
+    }
+    this.updateCount(this.state.annotationCount);
+    this.updateTimer();
+  }
+
   private updateTimer(): void {
-    if (!this.timerEl) return;
-    this.timerEl.textContent = formatElapsedTime(Date.now() - this.startedAtMs);
+    if (!this.timerEl || !this.state) return;
+    const formatted = formatElapsedTime(computeActiveElapsedMs(this.state));
+    this.timerEl.textContent = this.state.status === 'paused' ? `${formatted} 已暂停` : formatted;
   }
 
   public updateCount(count: number): void {
-    this.annotationCount = count;
+    if (this.state) {
+      this.state = { ...this.state, annotationCount: count };
+    }
     if (this.countEl) {
       this.countEl.textContent = `${count} 处标注`;
     }
   }
 
   public setHiddenForCapture(hidden: boolean): void {
+    this.hiddenForCapture = hidden;
     if (!this.host) return;
-    this.host.style.display = hidden ? 'none' : 'block';
+    if (hidden) {
+      safeHidePopover(this.host);
+      this.host.style.display = 'none';
+    } else {
+      this.host.style.display = 'block';
+      safeShowPopover(this.host);
+    }
   }
 
   public showToast(message: string): void {
@@ -246,11 +345,21 @@ export class RecordingHud {
       window.clearTimeout(this.toastTimerId);
       this.toastTimerId = null;
     }
-    this.host?.remove();
+    if (this.toggleListener) {
+      document.removeEventListener('toggle', this.toggleListener, { capture: true });
+      this.toggleListener = null;
+    }
+    if (this.host) {
+      safeHidePopover(this.host);
+      this.host.remove();
+    }
     this.host = null;
     this.pill = null;
+    this.dotEl = null;
     this.timerEl = null;
     this.countEl = null;
+    this.pauseBtn = null;
     this.toastEl = null;
+    this.state = null;
   }
 }

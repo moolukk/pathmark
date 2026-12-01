@@ -73,6 +73,24 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
     return false;
   }
 
+  if (message.type === 'OFFSCREEN_DISCARD_CAPTURE') {
+    const active = engine;
+    engine = null;
+    Promise.resolve(active ? active.stop() : null)
+      .then(async () => {
+        if (audioContext) {
+          await audioContext.close().catch(() => {});
+          audioContext = null;
+        }
+        sendResponse({ ok: true, data: null });
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        sendResponse({ ok: false, error: msg });
+      });
+    return true;
+  }
+
   if (message.type === 'OFFSCREEN_STOP_CAPTURE') {
     if (!engine) {
       sendResponse({ ok: false, error: 'No active offscreen recording' });

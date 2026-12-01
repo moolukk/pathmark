@@ -153,6 +153,43 @@ async function runTabCaptureScenario(baseUrl) {
     await hud.waitFor({ state: 'attached', timeout: 10_000 });
     assert.equal(await unrelatedPage.locator('[data-pathmark-hud="true"]').count(), 0);
 
+    // Verify pure Discard ("放弃") ends recording cleanly without opening review.html
+    const pagesBeforeDiscard = context.pages().length;
+    await targetPage.evaluate(() => {
+      const host = document.querySelector('[data-pathmark-hud="true"]');
+      host?.shadowRoot?.querySelector('.btn-discard')?.click();
+    });
+    await hud.waitFor({ state: 'detached', timeout: 10_000 });
+    await targetPage.waitForTimeout(400);
+    assert.equal(
+      context.pages().filter((p) => p.url().includes('/review.html')).length,
+      0,
+      'Discard must not open review.html',
+    );
+    assert.equal(context.pages().length, pagesBeforeDiscard);
+
+    // Start a fresh recording immediately after discard
+    const popupPage2 = await context.newPage();
+    await popupPage2.goto(`chrome-extension://${extensionId}/popup.html`, {
+      waitUntil: 'domcontentloaded',
+    });
+    const restartRes = await popupPage2.evaluate(async (targetUrl) => {
+      const tabs = await chrome.tabs.query({ url: targetUrl });
+      const targetTab = tabs[0];
+      return await chrome.runtime.sendMessage({
+        type: 'START_TAB_RECORDING',
+        tabId: targetTab.id,
+        windowId: targetTab.windowId,
+        url: targetTab.url || '',
+        title: targetTab.title || '',
+      });
+    }, `${baseUrl}/step1`);
+    assert.ok(restartRes?.ok, `Expected fresh recording after discard, got ${JSON.stringify(restartRes)}`);
+    await popupPage2.close();
+
+    await targetPage.bringToFront();
+    await hud.waitFor({ state: 'attached', timeout: 10_000 });
+
     await targetPage.waitForTimeout(1300);
 
     // Pause recording via HUD, verify paused state & frozen clock, then resume

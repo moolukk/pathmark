@@ -4,6 +4,7 @@ import type { ExtensionMessage, MessageResponse } from '../shared/types';
 const startBtn = document.getElementById('startBtn') as HTMLButtonElement;
 const pauseBtn = document.getElementById('pauseBtn') as HTMLButtonElement;
 const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
+const discardBtn = document.getElementById('discardBtn') as HTMLButtonElement;
 const includeAudio = document.getElementById('includeAudio') as HTMLInputElement;
 const statusText = document.getElementById('statusText') as HTMLDivElement;
 
@@ -94,6 +95,7 @@ startBtn.addEventListener('click', async () => {
     startBtn.hidden = true;
     pauseBtn.hidden = false;
     stopBtn.hidden = false;
+    discardBtn.hidden = false;
     syncPauseUi(false);
 
     if (returnTabId && Number.isFinite(returnTabId)) {
@@ -116,7 +118,22 @@ stopBtn.addEventListener('click', () => {
   void finishRecording();
 });
 
+discardBtn.addEventListener('click', () => {
+  if (!engine || finalizing) return;
+  void chrome.runtime.sendMessage({ type: 'DISCARD_RECORDING' } satisfies ExtensionMessage);
+});
+
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
+  if (message.type === 'STUDIO_DISCARD_CAPTURE') {
+    finalizing = true;
+    const active = engine;
+    engine = null;
+    Promise.resolve(active ? active.stop() : null)
+      .then(() => sendResponse({ ok: true, data: null }))
+      .catch(() => sendResponse({ ok: true, data: null }));
+    return true;
+  }
+
   if (message.type === 'STUDIO_PAUSE_CAPTURE') {
     if (!engine) {
       sendResponse({ ok: false, error: 'No active studio recording' });

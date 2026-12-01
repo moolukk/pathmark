@@ -45,6 +45,9 @@ function initPathMarkContent(): void {
     onStop: () => {
       void chrome.runtime.sendMessage({ type: 'STOP_RECORDING' } satisfies ExtensionMessage);
     },
+    onDiscard: () => {
+      void chrome.runtime.sendMessage({ type: 'DISCARD_RECORDING' } satisfies ExtensionMessage);
+    },
   });
 
   function isActiveForThisTab(state: ActiveRecordingState | null): boolean {

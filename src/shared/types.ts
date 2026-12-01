@@ -73,15 +73,18 @@ export type ExtensionMessage =
   | { type: 'PAUSE_RECORDING' }
   | { type: 'RESUME_RECORDING' }
   | { type: 'STOP_RECORDING' }
+  | { type: 'DISCARD_RECORDING' }
   | { type: 'OFFSCREEN_START_CAPTURE'; sessionId: string; streamId: string; startedAtMs: number }
   | { type: 'OFFSCREEN_PAUSE_CAPTURE' }
   | { type: 'OFFSCREEN_RESUME_CAPTURE' }
   | { type: 'OFFSCREEN_STOP_CAPTURE' }
+  | { type: 'OFFSCREEN_DISCARD_CAPTURE' }
   | { type: 'OFFSCREEN_RECORDING_READY'; sessionId: string }
   | { type: 'OFFSCREEN_CAPTURE_ERROR'; sessionId: string; error: string }
   | { type: 'STUDIO_PAUSE_CAPTURE' }
   | { type: 'STUDIO_RESUME_CAPTURE' }
   | { type: 'STUDIO_STOP_CAPTURE' }
+  | { type: 'STUDIO_DISCARD_CAPTURE' }
   | { type: 'RECORDING_FINISHED'; sessionId: string; durationMs: number; mimeType: string; videoSizeBytes: number }
   | { type: 'CAPTURE_VISIBLE_TAB' }
   | { type: 'CAPTURE_STREAM_FRAME' }

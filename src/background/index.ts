@@ -1,5 +1,5 @@
 import type { RecordingResult } from '../recorder/engine';
-import { addAnnotation, saveSession, updateSession } from '../shared/db';
+import { addAnnotation, deleteSession, saveSession, updateSession } from '../shared/db';
 import {
   dataUrlToBlob,
   formatElapsedTime,
@@ -356,6 +356,40 @@ async function finalizeSession(result: RecordingResult): Promise<string> {
   return result.sessionId;
 }
 
+async function discardActiveRecording(): Promise<void> {
+  const state = await getState();
+  if (state.status === 'idle' || !state.sessionId) {
+    await setState({ ...IDLE_STATE });
+    await closeOffscreenDocument();
+    return;
+  }
+
+  const sessionIdToDelete = state.sessionId;
+  const activeStudioTabId = state.studioTabId;
+
+  await setState({ ...state, status: 'stopping' });
+
+  if (state.mode === 'tab') {
+    await sendToOffscreenWithRetry<null>({ type: 'OFFSCREEN_DISCARD_CAPTURE' }, 5).catch(() => {});
+  } else if (activeStudioTabId !== null) {
+    await chrome.tabs
+      .sendMessage(activeStudioTabId, { type: 'STUDIO_DISCARD_CAPTURE' } satisfies ExtensionMessage)
+      .catch(() => {});
+  } else {
+    await chrome.runtime
+      .sendMessage({ type: 'STUDIO_DISCARD_CAPTURE' } satisfies ExtensionMessage)
+      .catch(() => {});
+  }
+
+  await deleteSession(sessionIdToDelete).catch(() => {});
+  await setState({ ...IDLE_STATE });
+  await closeOffscreenDocument();
+
+  if (activeStudioTabId !== null) {
+    await chrome.tabs.remove(activeStudioTabId).catch(() => {});
+  }
+}
+
 async function stopActiveRecording(): Promise<string | null> {
   if (stopPromise) {
     return stopPromise;
@@ -530,6 +564,10 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
       case 'STOP_RECORDING':
         return await stopActiveRecording();
 
+      case 'DISCARD_RECORDING':
+        await discardActiveRecording();
+        return null;
+
       case 'RECORDING_FINISHED':
         return await finalizeSession({
           sessionId: message.sessionId,
@@ -561,9 +599,11 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
     message.type === 'OFFSCREEN_PAUSE_CAPTURE' ||
     message.type === 'OFFSCREEN_RESUME_CAPTURE' ||
     message.type === 'OFFSCREEN_STOP_CAPTURE' ||
+    message.type === 'OFFSCREEN_DISCARD_CAPTURE' ||
     message.type === 'STUDIO_PAUSE_CAPTURE' ||
     message.type === 'STUDIO_RESUME_CAPTURE' ||
     message.type === 'STUDIO_STOP_CAPTURE' ||
+    message.type === 'STUDIO_DISCARD_CAPTURE' ||
     message.type === 'CAPTURE_STREAM_FRAME' ||
     message.type === 'PING_CONTENT' ||
     message.type === 'TOGGLE_ANNOTATION_OVERLAY' ||

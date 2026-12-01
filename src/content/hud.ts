@@ -5,6 +5,7 @@ export interface HudCallbacks {
   onAnnotate: () => void;
   onTogglePause: () => void;
   onStop: () => void;
+  onDiscard: () => void;
 }
 
 function safeShowPopover(el: HTMLElement): void {
@@ -52,6 +53,11 @@ export class RecordingHud {
     if (this.host) {
       this.syncVisuals();
       return;
+    }
+
+    // Clean up any stale HUD left over from a previous extension reload
+    for (const stale of document.querySelectorAll('[data-pathmark-hud="true"]')) {
+      stale.remove();
     }
 
     const host = document.createElement('div');
@@ -179,6 +185,17 @@ export class RecordingHud {
         .btn-stop:hover {
           background: rgba(15, 23, 42, 0.96);
         }
+        .btn-discard {
+          background: rgba(15, 23, 42, 0.04);
+          color: #64748b;
+          border: 1px solid rgba(15, 23, 42, 0.08);
+          padding: 5px 10px;
+        }
+        .btn-discard:hover {
+          background: rgba(254, 226, 226, 0.78);
+          color: #b91c1c;
+          border-color: rgba(239, 68, 68, 0.26);
+        }
         .toast {
           position: fixed;
           top: 66px;
@@ -212,6 +229,7 @@ export class RecordingHud {
         <button class="btn-annotate" type="button">框选标注 (Alt+A)</button>
         <button class="btn-pause" type="button">暂停</button>
         <button class="btn-stop" type="button">结束并导出</button>
+        <button class="btn-discard" type="button" title="单纯结束并放弃本次录制（不保存、不打开导出台）">放弃</button>
       </div>
       <div class="toast" aria-live="polite"></div>
     `;
@@ -226,6 +244,7 @@ export class RecordingHud {
 
     const annotateBtn = shadow.querySelector('.btn-annotate') as HTMLButtonElement;
     const stopBtn = shadow.querySelector('.btn-stop') as HTMLButtonElement;
+    const discardBtn = shadow.querySelector('.btn-discard') as HTMLButtonElement;
     const dragHandle = shadow.querySelector('.drag') as HTMLDivElement;
 
     annotateBtn.addEventListener('click', (e) => {
@@ -243,6 +262,13 @@ export class RecordingHud {
       stopBtn.disabled = true;
       stopBtn.textContent = '保存中…';
       this.callbacks.onStop();
+    });
+
+    discardBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      discardBtn.disabled = true;
+      stopBtn.disabled = true;
+      this.callbacks.onDiscard();
     });
 
     this.enableDrag(dragHandle);

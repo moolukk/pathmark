@@ -9,6 +9,7 @@ const startDisplayBtn = document.getElementById('startDisplayBtn') as HTMLButton
 const triggerAnnotateBtn = document.getElementById('triggerAnnotateBtn') as HTMLButtonElement;
 const togglePauseBtn = document.getElementById('togglePauseBtn') as HTMLButtonElement;
 const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
+const discardBtn = document.getElementById('discardBtn') as HTMLButtonElement;
 const openReviewBtn = document.getElementById('openReviewBtn') as HTMLButtonElement;
 const errorBox = document.getElementById('errorBox') as HTMLDivElement;
 const recTimer = document.getElementById('recTimer') as HTMLSpanElement;
@@ -153,6 +154,14 @@ stopBtn.addEventListener('click', async () => {
   stopBtn.disabled = true;
   stopBtn.textContent = '正在生成导出台…';
   await chrome.runtime.sendMessage({ type: 'STOP_RECORDING' } satisfies ExtensionMessage);
+  window.close();
+});
+
+discardBtn.addEventListener('click', async () => {
+  discardBtn.disabled = true;
+  stopBtn.disabled = true;
+  discardBtn.textContent = '正在放弃…';
+  await chrome.runtime.sendMessage({ type: 'DISCARD_RECORDING' } satisfies ExtensionMessage);
   window.close();
 });
 

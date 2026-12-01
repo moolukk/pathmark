@@ -23,6 +23,7 @@ interface DrawnShape {
   id: string;
   kind: ToolMode;
   box: BoundingBox;
+  note: string;
 }
 
 const BACKDROP_STYLE_ATTR = 'data-pathmark-top-layer-style';
@@ -47,6 +48,7 @@ export class AnnotatorOverlay {
   private draftBoxEl: HTMLDivElement | null = null;
   private popoverEl: HTMLDivElement | null = null;
   private popoverHeaderEl: HTMLDivElement | null = null;
+  private popoverBadgeEl: HTMLSpanElement | null = null;
   private textareaEl: HTMLTextAreaElement | null = null;
   private errorEl: HTMLDivElement | null = null;
   private submitBtn: HTMLButtonElement | null = null;
@@ -56,6 +58,8 @@ export class AnnotatorOverlay {
 
   private toolMode: ToolMode = 'red';
   private shapes: DrawnShape[] = [];
+  private selectedShapeId: string | null = null;
+  private blurOnlyNote = '';
   private shapeSeq = 0;
 
   private drawing = false;
@@ -66,6 +70,7 @@ export class AnnotatorOverlay {
         corner?: ResizeCorner;
         startX: number;
         startY: number;
+        moved: boolean;
         originBox: BoundingBox;
       }
     | null = null;
@@ -213,9 +218,19 @@ export class AnnotatorOverlay {
           position: fixed;
           pointer-events: auto;
           cursor: move;
+          border: 2.5px solid rgba(239, 68, 68, 0.78);
+          background: rgba(239, 68, 68, 0.05);
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85), 0 6px 18px rgba(15, 23, 42, 0.15);
+          transition: border-color 0.12s ease, box-shadow 0.12s ease;
+        }
+        .selection-box.selected {
           border: 3px solid #ef4444;
-          background: rgba(239, 68, 68, 0.07);
-          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 8px 24px rgba(15, 23, 42, 0.2);
+          background: rgba(239, 68, 68, 0.08);
+          box-shadow:
+            0 0 0 2px rgba(255, 255, 255, 0.95),
+            0 0 0 4px rgba(239, 68, 68, 0.25),
+            0 10px 26px rgba(15, 23, 42, 0.22);
+          z-index: 3;
         }
         .selection-box.blur-box {
           border: 2px dashed rgba(71, 85, 105, 0.75);
@@ -245,7 +260,7 @@ export class AnnotatorOverlay {
           left: -3px;
           padding: 2px 8px;
           border-radius: 7px;
-          background: #ef4444;
+          background: rgba(239, 68, 68, 0.88);
           color: #fff;
           font-size: 12px;
           font-weight: 700;
@@ -253,6 +268,9 @@ export class AnnotatorOverlay {
           white-space: nowrap;
           pointer-events: none;
           box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+        }
+        .selection-box.selected .box-badge {
+          background: #ef4444;
         }
         .blur-box .box-badge {
           background: rgba(15, 23, 42, 0.78);
@@ -277,7 +295,8 @@ export class AnnotatorOverlay {
           opacity: 0;
           transition: opacity 0.12s ease;
         }
-        .selection-box:hover .box-remove {
+        .selection-box:hover .box-remove,
+        .selection-box.selected .box-remove {
           opacity: 1;
         }
         .handle {
@@ -437,7 +456,7 @@ export class AnnotatorOverlay {
             <button type="button" class="mode-btn" data-mode="blur">打码</button>
           </div>
           <button type="button" class="undo-btn" disabled>撤销</button>
-          <span class="hint-copy">支持同帧多框与拖动微调 · Esc 取消</span>
+          <span class="hint-copy">点选任意红框可编辑对应备注 · Esc 取消</span>
         </div>
         <div class="shapes-layer"></div>
         <div class="draft-box"></div>
@@ -452,7 +471,7 @@ export class AnnotatorOverlay {
           <textarea placeholder="描述当前卡点、问题或期望改动…"></textarea>
           <div class="error-text"></div>
           <div class="popover-footer">
-            <span class="shortcut-tip">可继续画多框或打码</span>
+            <span class="shortcut-tip">点击其他红框切换备注</span>
             <div class="btn-group">
               <button type="button" class="action-btn btn-cancel">取消 (Esc)</button>
               <button type="button" class="action-btn btn-submit">确认保存</button>
@@ -469,6 +488,7 @@ export class AnnotatorOverlay {
     this.draftBoxEl = shadow.querySelector('.draft-box') as HTMLDivElement;
     this.popoverEl = shadow.querySelector('.popover') as HTMLDivElement;
     this.popoverHeaderEl = shadow.querySelector('.popover-header') as HTMLDivElement;
+    this.popoverBadgeEl = shadow.querySelector('.popover-badge') as HTMLSpanElement;
     this.textareaEl = shadow.querySelector('textarea') as HTMLTextAreaElement;
     this.errorEl = shadow.querySelector('.error-text') as HTMLDivElement;
     this.submitBtn = shadow.querySelector('.btn-submit') as HTMLButtonElement;
@@ -497,17 +517,121 @@ export class AnnotatorOverlay {
     this.blurModeBtn?.classList.toggle('active', mode === 'blur');
   }
 
+  private getRedShapes(): DrawnShape[] {
+    return this.shapes.filter((s) => s.kind === 'red');
+  }
+
+  private getLabelForRedShape(shapeId: string): string {
+    const reds = this.getRedShapes();
+    if (reds.length <= 1) {
+      return `#${this.options.annotationNumber}`;
+    }
+    const idx = reds.findIndex((s) => s.id === shapeId);
+    return idx >= 0 ? `#${this.options.annotationNumber}.${idx + 1}` : `#${this.options.annotationNumber}`;
+  }
+
+  private saveCurrentTextareaToState(): void {
+    if (!this.textareaEl) return;
+    if (this.selectedShapeId) {
+      const active = this.shapes.find((s) => s.id === this.selectedShapeId);
+      if (active) {
+        active.note = this.textareaEl.value;
+        return;
+      }
+    }
+    this.blurOnlyNote = this.textareaEl.value;
+  }
+
+  private selectRedShape(shapeId: string, options?: { focus?: boolean; reposition?: boolean }): void {
+    this.saveCurrentTextareaToState();
+    const shape = this.shapes.find((s) => s.id === shapeId && s.kind === 'red');
+    if (!shape) return;
+
+    this.selectedShapeId = shape.id;
+    this.popoverManuallyMoved = false;
+    this.renderShapes();
+
+    if (this.popoverBadgeEl) {
+      this.popoverBadgeEl.textContent = this.getLabelForRedShape(shape.id);
+    }
+    if (this.textareaEl) {
+      this.textareaEl.value = shape.note;
+    }
+    if (this.errorEl) {
+      this.errorEl.textContent = '';
+    }
+    if (this.popoverEl) {
+      this.popoverEl.style.display = 'block';
+      if (options?.reposition !== false) {
+        this.positionPopoverNearBox(shape.box);
+      }
+    }
+    if (options?.focus) {
+      window.setTimeout(() => {
+        this.textareaEl?.focus();
+        const len = this.textareaEl?.value.length ?? 0;
+        this.textareaEl?.setSelectionRange(len, len);
+      }, 0);
+    }
+  }
+
+  private syncSelectionAfterRemoval(): void {
+    const reds = this.getRedShapes();
+    if (reds.length > 0) {
+      const stillExists = reds.some((s) => s.id === this.selectedShapeId);
+      const nextId = stillExists ? this.selectedShapeId! : reds[reds.length - 1].id;
+      this.selectedShapeId = nextId;
+      const active = reds.find((s) => s.id === nextId)!;
+      if (this.popoverBadgeEl) {
+        this.popoverBadgeEl.textContent = this.getLabelForRedShape(nextId);
+      }
+      if (this.textareaEl) {
+        this.textareaEl.value = active.note;
+      }
+      if (this.popoverEl) {
+        this.popoverEl.style.display = 'block';
+        this.positionPopoverNearBox(active.box);
+      }
+      this.renderShapes();
+      return;
+    }
+
+    this.selectedShapeId = null;
+    this.renderShapes();
+    if (this.shapes.length === 0) {
+      if (this.popoverEl) this.popoverEl.style.display = 'none';
+    } else {
+      const lastBlur = this.shapes[this.shapes.length - 1];
+      if (this.popoverBadgeEl) {
+        this.popoverBadgeEl.textContent = `#${this.options.annotationNumber}`;
+      }
+      if (this.textareaEl) {
+        this.textareaEl.value = this.blurOnlyNote;
+      }
+      if (this.popoverEl) {
+        this.popoverEl.style.display = 'block';
+        this.positionPopoverNearBox(lastBlur.box);
+      }
+    }
+  }
+
   private renderShapes(): void {
     if (!this.shapesLayerEl) return;
     this.shapesLayerEl.innerHTML = '';
 
-    const redShapes = this.shapes.filter((s) => s.kind === 'red');
+    const redShapes = this.getRedShapes();
     const multiRed = redShapes.length > 1;
     let redIdx = 0;
 
     for (const shape of this.shapes) {
       const el = document.createElement('div');
-      el.className = shape.kind === 'blur' ? 'selection-box blur-box' : 'selection-box';
+      const isSelected = shape.kind === 'red' && shape.id === this.selectedShapeId;
+      el.className =
+        shape.kind === 'blur'
+          ? 'selection-box blur-box'
+          : isSelected
+            ? 'selection-box selected'
+            : 'selection-box';
       el.dataset.shapeId = shape.id;
       el.style.left = `${shape.box.x}px`;
       el.style.top = `${shape.box.y}px`;
@@ -518,9 +642,10 @@ export class AnnotatorOverlay {
       badge.className = 'box-badge';
       if (shape.kind === 'red') {
         redIdx++;
-        badge.textContent = multiRed
+        const baseLabel = multiRed
           ? `#${this.options.annotationNumber}.${redIdx}`
           : `#${this.options.annotationNumber}`;
+        badge.textContent = shape.note.trim() ? `${baseLabel} ✓` : baseLabel;
       } else {
         badge.textContent = '打码';
       }
@@ -536,11 +661,9 @@ export class AnnotatorOverlay {
       removeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
       removeBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        this.saveCurrentTextareaToState();
         this.shapes = this.shapes.filter((s) => s.id !== shape.id);
-        this.renderShapes();
-        if (this.shapes.length === 0 && this.popoverEl) {
-          this.popoverEl.style.display = 'none';
-        }
+        this.syncSelectionAfterRemoval();
       });
       el.appendChild(removeBtn);
 
@@ -557,6 +680,29 @@ export class AnnotatorOverlay {
         if (target?.classList.contains('box-remove')) return;
         e.stopPropagation();
 
+        if (shape.kind === 'red' && this.selectedShapeId !== shape.id) {
+          // Save previous box note and switch active selection immediately without recreating DOM mid-drag
+          this.saveCurrentTextareaToState();
+          this.selectedShapeId = shape.id;
+          this.popoverManuallyMoved = false;
+          if (this.popoverBadgeEl) {
+            this.popoverBadgeEl.textContent = this.getLabelForRedShape(shape.id);
+          }
+          if (this.textareaEl) {
+            this.textareaEl.value = shape.note;
+          }
+          if (this.errorEl) {
+            this.errorEl.textContent = '';
+          }
+          if (this.popoverEl) {
+            this.popoverEl.style.display = 'block';
+            this.positionPopoverNearBox(shape.box);
+          }
+          for (const node of this.shapesLayerEl?.querySelectorAll('.selection-box') ?? []) {
+            node.classList.toggle('selected', (node as HTMLElement).dataset.shapeId === shape.id);
+          }
+        }
+
         const corner = target?.dataset?.corner as ResizeCorner | undefined;
         this.activeTransform = {
           shapeId: shape.id,
@@ -564,6 +710,7 @@ export class AnnotatorOverlay {
           corner,
           startX: e.clientX,
           startY: e.clientY,
+          moved: false,
           originBox: { ...shape.box },
         };
         el.setPointerCapture(e.pointerId);
@@ -575,6 +722,9 @@ export class AnnotatorOverlay {
 
         const dx = e.clientX - this.activeTransform.startX;
         const dy = e.clientY - this.activeTransform.startY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+          this.activeTransform.moved = true;
+        }
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         const dpr = window.devicePixelRatio || 1;
@@ -629,7 +779,7 @@ export class AnnotatorOverlay {
         badge.style.top = shape.box.y < 30 ? '4px' : '-26px';
         badge.style.left = shape.box.y < 30 ? '4px' : '-3px';
 
-        if (!this.popoverManuallyMoved && shape === this.shapes[this.shapes.length - 1]) {
+        if (!this.popoverManuallyMoved && shape.id === this.selectedShapeId) {
           this.positionPopoverNearBox(shape.box);
         }
       });
@@ -637,7 +787,11 @@ export class AnnotatorOverlay {
       const endTransform = (e: PointerEvent) => {
         if (!this.activeTransform || this.activeTransform.shapeId !== shape.id) return;
         e.stopPropagation();
+        const wasClick = !this.activeTransform.moved;
         this.activeTransform = null;
+        if (shape.kind === 'red' && wasClick) {
+          this.selectRedShape(shape.id, { focus: true, reposition: true });
+        }
       };
       el.addEventListener('pointerup', endTransform);
       el.addEventListener('pointercancel', endTransform);
@@ -668,10 +822,23 @@ export class AnnotatorOverlay {
     this.undoBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       if (this.shapes.length === 0) return;
+      this.saveCurrentTextareaToState();
       this.shapes.pop();
-      this.renderShapes();
-      if (this.shapes.length === 0 && this.popoverEl) {
-        this.popoverEl.style.display = 'none';
+      this.syncSelectionAfterRemoval();
+    });
+
+    this.textareaEl?.addEventListener('input', () => {
+      this.saveCurrentTextareaToState();
+      // Refresh ✓ indicator on the currently selected red box badge
+      if (this.selectedShapeId && this.shapesLayerEl) {
+        const el = this.shapesLayerEl.querySelector(
+          `.selection-box[data-shape-id="${this.selectedShapeId}"] .box-badge`,
+        );
+        const shape = this.shapes.find((s) => s.id === this.selectedShapeId);
+        if (el && shape && shape.kind === 'red') {
+          const base = this.getLabelForRedShape(shape.id);
+          el.textContent = shape.note.trim() ? `${base} ✓` : base;
+        }
       }
     });
 
@@ -715,6 +882,7 @@ export class AnnotatorOverlay {
         return;
       }
 
+      this.saveCurrentTextareaToState();
       this.drawing = true;
       this.drawStartX = e.clientX;
       this.drawStartY = e.clientY;
@@ -770,18 +938,29 @@ export class AnnotatorOverlay {
         return;
       }
 
-      this.shapes.push({
+      const newShape: DrawnShape = {
         id: `shape-${++this.shapeSeq}`,
         kind: this.toolMode,
         box,
-      });
-      this.renderShapes();
+        note: '',
+      };
+      this.shapes.push(newShape);
 
-      const popoverWasHidden = !this.popoverEl || this.popoverEl.style.display === 'none' || !this.popoverEl.style.display;
-      if (popoverWasHidden) {
-        this.openPopover(box);
-      } else if (!this.popoverManuallyMoved) {
-        this.positionPopoverNearBox(box);
+      if (newShape.kind === 'red') {
+        this.selectRedShape(newShape.id, { focus: true, reposition: true });
+      } else {
+        this.renderShapes();
+        const popoverWasHidden =
+          !this.popoverEl || this.popoverEl.style.display === 'none' || !this.popoverEl.style.display;
+        if (popoverWasHidden && this.popoverEl && this.textareaEl) {
+          if (this.popoverBadgeEl) {
+            this.popoverBadgeEl.textContent = `#${this.options.annotationNumber}`;
+          }
+          this.textareaEl.value = this.blurOnlyNote;
+          this.popoverEl.style.display = 'block';
+          this.positionPopoverNearBox(box);
+          window.setTimeout(() => this.textareaEl?.focus(), 0);
+        }
       }
     };
 
@@ -839,28 +1018,38 @@ export class AnnotatorOverlay {
     this.popoverEl.style.top = `${top}px`;
   }
 
-  private openPopover(box: BoundingBox): void {
-    if (!this.popoverEl || !this.textareaEl) return;
-    this.popoverEl.style.display = 'block';
-    this.positionPopoverNearBox(box);
+  private buildCombinedNote(): string {
+    this.saveCurrentTextareaToState();
+    const reds = this.getRedShapes();
+    if (reds.length === 0) {
+      return this.blurOnlyNote.trim();
+    }
+    if (reds.length === 1) {
+      return reds[0].note.trim();
+    }
 
-    window.setTimeout(() => {
-      this.textareaEl?.focus();
-    }, 0);
+    const parts: string[] = [];
+    reds.forEach((shape, idx) => {
+      const trimmed = shape.note.trim();
+      if (trimmed) {
+        parts.push(`[#${this.options.annotationNumber}.${idx + 1}] ${trimmed}`);
+      }
+    });
+    return parts.join('\n');
   }
 
   private async submit(): Promise<void> {
     if (this.submitting || this.shapes.length === 0 || !this.textareaEl) return;
-    const note = this.textareaEl.value.trim();
+    const note = this.buildCombinedNote();
     if (!note) {
       if (this.errorEl) {
-        this.errorEl.textContent = '请输入简短备注，或按 Esc 取消标注';
+        this.errorEl.textContent = '请至少为一个红框输入备注，或按 Esc 取消标注';
       }
       this.textareaEl.focus();
       return;
     }
 
-    const redBoxes = this.shapes.filter((s) => s.kind === 'red').map((s) => s.box);
+    const redBoxes = this.getRedShapes().map((s) => s.box);
     const blurBoxes = this.shapes.filter((s) => s.kind === 'blur').map((s) => s.box);
 
     this.submitting = true;
@@ -910,6 +1099,7 @@ export class AnnotatorOverlay {
     this.draftBoxEl = null;
     this.popoverEl = null;
     this.popoverHeaderEl = null;
+    this.popoverBadgeEl = null;
     this.textareaEl = null;
     this.errorEl = null;
     this.submitBtn = null;

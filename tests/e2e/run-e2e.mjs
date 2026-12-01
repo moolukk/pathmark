@@ -373,17 +373,26 @@ async function runDisplayCaptureScenario(baseUrl) {
     });
     await annotatorHost.waitFor({ state: 'attached', timeout: 10_000 });
 
-    // Red box 1 over the #pay-btn
+    // Red box 1 over the #pay-btn + type note for box 1
     await appPage.mouse.move(60, 140);
     await appPage.mouse.down();
     await appPage.mouse.move(320, 230, { steps: 6 });
     await appPage.mouse.up();
+    await textarea.waitFor({ state: 'visible', timeout: 5000 });
+    await textarea.fill('框1初始备注');
 
-    // Red box 2 on the same frame
+    // Red box 2 on the same frame + type note for box 2
     await appPage.mouse.move(500, 140);
     await appPage.mouse.down();
     await appPage.mouse.move(640, 220, { steps: 4 });
     await appPage.mouse.up();
+    await textarea.fill('框2补充说明');
+
+    // Click back on red box 1 and verify its previous note reloads for editing!
+    await appPage.mouse.click(180, 185);
+    const reloadedBox1Note = await textarea.inputValue();
+    assert.equal(reloadedBox1Note, '框1初始备注', 'Clicking earlier box must reload its own note');
+    await textarea.fill('结算按钮与提示文案间距偏窄');
 
     // Switch to blur/redaction mode and draw a blur box
     await appPage.locator('[data-pathmark-annotator-shadow="true"] [data-mode="blur"]').click();
@@ -392,8 +401,6 @@ async function runDisplayCaptureScenario(baseUrl) {
     await appPage.mouse.move(840, 210, { steps: 4 });
     await appPage.mouse.up();
 
-    await textarea.waitFor({ state: 'visible', timeout: 5000 });
-    await textarea.fill('结算按钮与提示文案间距偏窄');
     await appPage.locator('[data-pathmark-annotator-shadow="true"] .btn-submit').click();
     await annotatorHost.waitFor({ state: 'detached', timeout: 5000 });
 
@@ -440,6 +447,7 @@ async function runDisplayCaptureScenario(baseUrl) {
     assert.ok(mdText?.includes(`${baseUrl}/step2`));
     assert.ok(mdText?.includes('第一步引导按钮太小，不易发现'));
     assert.ok(mdText?.includes('结算按钮与提示文案间距偏窄'));
+    assert.ok(mdText?.includes('框2补充说明'), 'Markdown missing per-box note for box 2');
     assert.ok(mdText?.includes('同帧共 2 个红框，含 1 处打码'), 'Markdown missing multi-box + blur metadata');
     assert.ok(mdText?.includes('**目标元素**:'), 'Markdown missing DOM context summary');
 

@@ -2,13 +2,19 @@
   "name": "pathmark",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "High signal-to-noise screen recording and spatial annotation tool for product walkthroughs and AI Agent debugging.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moolukk/pathmark.git"
+  },
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build:main": "vite build",
     "build:content": "vite build --config vite.content.config.ts",
     "build": "npm run typecheck && npm run build:main && npm run build:content",
+    "pack": "npm run build && mkdir -p release && cd dist && zip -qr ../release/pathmark-v0.1.0-chrome.zip .",
     "test:unit": "vitest run",
     "test:e2e": "node tests/e2e/run-e2e.mjs",
     "test": "npm run build && npm run test:unit && npm run test:e2e"

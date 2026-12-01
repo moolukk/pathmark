@@ -1,95 +1,164 @@
-# PathMark
-
-面向**产品走查**与 **AI Agent 调试沟通**的高信噪比 Chrome 录屏标注工具（Manifest V3 + TypeScript + Vite，零后端，本地即装即用）。
-
----
-
-## 核心特性
-
-1. **录屏中随时一键「框选 + 标注」「打码」「暂停 / 放弃」**
-   - 按 `Alt+A`（macOS 为 `Option+A`）或点击悬浮条按钮，立刻冻结当前画面进入标注态；基于原生 Top Layer（`<dialog>.showModal()` 与 `popover="manual"`），稳定覆盖 Radix / Shadcn / 原生 `<dialog>` 等顶层弹窗之上。
-   - **同帧多框 + 敏感信息打码**：支持在同一张关键帧上绘制多个红框（可拖动平移、四角缩放、单独删除）以及不可逆马赛克模糊打码框。
-   - **录制控制与交互反馈**：支持随时 **暂停 / 继续**（自动扣除暂停时长）与 **放弃重录**（不保存、不跳转导出台）；录屏期间自动显示鼠标点击波纹，并可选开启 **麦克风解说**。
-
-2. **自动打时间戳与 AI 友好的结构化沉淀**
-   - 每条标注自动记录：
-     - 相对录屏开始的精确时间戳（`mm:ss`）
-     - 当前页面 URL 与标题
-     - **框内目标 DOM 元素摘要**（标签、紧凑 CSS Selector、文案与 role/type）
-     - **全分辨率带红框 + 打码的关键帧截图**（自动剔除扩展悬浮条与输入弹窗干扰）
-     - 红框像素坐标与视口相对比例
-     - 用户文字备注
-
-3. **录制结束一键导出高信噪比产物**
-   - 自动打开回放与导出工作台，支持点击时间戳直接跳转到视频对应时刻、在线微调备注、以及 **单张截图一键复制到剪贴板（`Cmd+V` 直接粘贴给 AI 或飞书）**。
-   - 录屏优先使用 Chrome 原生 **`MP4`（H.264）** 编码（不支持时自动回退 WebM 并补全时长元数据），一键下载结构化 **ZIP 压缩包**：
-
-```text
-pathmark-YYYYMMDD-HHmmss/
-├── report.md               # 时间轴 + 卡点详情 + DOM 元素摘要，可直接喂给 AI Agent 或贴入 Issue
-├── recording.mp4           # 完整走查录屏（优先原生 MP4，不支持时自动回退 recording.webm）
-└── screenshots/
-    ├── 01-00m12s.png      # 带 #1 红色矩形框选与打码标记的高清关键帧
-    └── 02-00m38s.png
-```
+<div align="center">
+  <img src="./public/icons/icon-128.png" width="76" height="76" alt="PathMark Logo" />
+  <h1>PathMark</h1>
+  <p>
+    <strong>High signal-to-noise screen recorder &amp; spatial annotator built for product walkthroughs and AI Agents.</strong>
+  </p>
+  <p>
+    <a href="https://github.com/moolukk/pathmark/actions/workflows/ci.yml">
+      <img src="https://github.com/moolukk/pathmark/actions/workflows/ci.yml/badge.svg" alt="CI" />
+    </a>
+    <a href="https://github.com/moolukk/pathmark/releases">
+      <img src="https://img.shields.io/github/v/release/moolukk/pathmark?color=0f172a" alt="Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-3b82f6" alt="Chrome Manifest V3" />
+    <img src="https://img.shields.io/badge/TypeScript-Strict-2563eb" alt="TypeScript" />
+    <a href="./LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-10b981" alt="MIT License" />
+    </a>
+  </p>
+  <p>
+    <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+  </p>
+</div>
 
 ---
 
-## 本地构建与加载到 Chrome
+## Overview
 
-### 1. 环境准备
+Traditional screen recordings are low signal-to-noise: engineers and AI Agents have to scrub through minutes of video just to locate a single UI bug or copy issue.
 
-需要 Node.js `>= 20`。
+**PathMark** is a 100% local-first Chrome extension (zero backend, zero telemetry) that lets you press **`Alt+A`** anytime during a product walkthrough to freeze the frame, draw crisp red boxes (plus irreversible privacy blur), attach per-box notes, and immediately return to browsing. When you finish, PathMark generates a structured **Markdown timeline report + MP4 video + full-DPI annotated screenshots** — ready to drop straight into Claude / Cursor / Codex / Antigravity or a GitHub Issue.
+
+<p align="center">
+  <img src="./docs/screenshots/annotator.png" alt="PathMark Frosted Glass Annotator" width="96%" />
+</p>
+
+<p align="center">
+  <img src="./docs/screenshots/review.png" alt="PathMark Playback and Export Workbench" width="96%" />
+</p>
+
+---
+
+## Features
+
+- **Instant Freeze-Frame Annotation (`Alt+A`)**: Freezes hover menus, tooltips, and animations at the exact millisecond you hit `Alt+A` (macOS `Option+A`). Built on native Top Layer (`<dialog>.showModal()` & `popover="manual"`), so it stays above Radix, Shadcn, and native `<dialog>` modals.
+- **Multi-Box & Privacy Blur on One Frame**: Draw multiple draggable/resizable red boxes (`#1.1`, `#1.2`, ...) with independent per-box notes, plus irreversible mosaic blur boxes to redact emails, keys, or user data.
+- **Auto DOM Context Extraction**: Automatically inspects the host DOM under your red box to capture a compact CSS selector, element tag, role/type, and visible text — giving AI Agents an instant pointer into your codebase.
+- **Pause, Resume & Discard**: Pause/resume recording anytime with automatic paused-duration subtraction so timestamps stay 1:1 aligned with video playback; discard aborted takes without cluttering history.
+- **Native MP4 Recording + Click Ripples + Optional Mic**: Uses Chrome's native `video/mp4` hardware encoding (falls back to WebM with EBML duration patching), shows subtle click ripples during playback, and supports optional microphone narration.
+- **One-Click High-SNR Export**: Copy any single annotated PNG straight to clipboard (`Cmd+V` into AI chat or Slack/Feishu), copy Markdown, or download a complete ZIP bundle (`report.md` + `recording.mp4` + `screenshots/*.png`).
+
+---
+
+## Installation
+
+### Option 1: Download Pre-Built Release (No Node.js Required)
+
+1. Download the latest `pathmark-v*-chrome.zip` from [**GitHub Releases**](https://github.com/moolukk/pathmark/releases).
+2. Unzip the archive to a local folder.
+3. Open `chrome://extensions/` in Chrome, toggle **Developer mode** (top right), click **Load unpacked**, and select the unzipped folder.
+
+### Option 2: Build from Source
+
+Requires Node.js `>= 20`.
 
 ```bash
+git clone https://github.com/moolukk/pathmark.git
+cd pathmark
 npm install
 npm run build
 ```
 
-构建完成后会在项目根目录生成 `dist/` 目录。
-
-### 2. 在 Chrome 中加载扩展
-
-1. 打开 Chrome 地址栏输入 `chrome://extensions/` 并回车。
-2. 打开右上角 **「开发者模式」**（Developer mode）。
-3. 点击左上角 **「加载已解压的扩展程序」**（Load unpacked）。
-4. 选择本项目下的 **`dist`** 目录即可完成安装。
+Then open `chrome://extensions/`, enable **Developer mode**, click **Load unpacked**, and select the `dist/` directory.
 
 ---
 
-## 使用流程
+## What AI Agents Receive (`report.md`)
 
-1. 打开待走查的 Web 应用页面，点击浏览器右上角 **PathMark** 图标：
-   - **开始录制当前标签页**：基于 `chrome.tabCapture` + MV3 Offscreen Document，一键开始，无系统选择弹窗。
-   - **录制屏幕 / 跨标签窗口**：基于 `getDisplayMedia`，适合跨标签页跳转或需要同时录制 DevTools 的场景。
-2. 正常操作页面；发现卡点或问题时，按 **`Alt+A`**（macOS: `Option+A`）或点击右上角悬浮条 **「框选标注」**：
-   - 鼠标拖拽画出红框；
-   - 输入文字备注后按 **`Enter`** 保存并立即继续走查。
-3. 走查完成后点击悬浮条 **「结束并导出」**，自动打开导出工作台：
-   - 回放视频并点击时间轴跳转核对；
-   - 点击 **「导出 ZIP 包」** 或 **「复制 Markdown」** 发给 AI Agent / 贴入 GitHub Issue。
+Every exported ZIP contains:
 
----
+```text
+pathmark-20261201-160213/
+├── report.md               # Structured timeline + DOM context + notes
+├── recording.mp4           # Full walkthrough video (MP4 or WebM fallback)
+└── screenshots/
+    ├── 01-00m04s.png       # Full-DPI keyframe with red boxes & mosaic redaction
+    └── 02-00m19s.png
+```
 
-## 开发与测试
+Example excerpt from `report.md`:
 
-```bash
-# 类型检查与生产构建
-npm run build
+```markdown
+### #1 · [00:04] Submit button lacks a loading state
 
-# 单元测试（格式工具 / Markdown 生成 / WebM Duration 修补 / IndexedDB / ZIP 导出）
-npm run test:unit
+- **时间戳**: `00:04` (4.2s)
+- **页面 URL**: https://app.example.com/billing
+- **页面标题**: Acme Billing — Checkout
+- **红框坐标**: `x=196, y=428, w=472, h=64` (视口 `1280x800`，含 1 处打码)
+- **目标元素**: `<button>` `#checkout-submit` · 文案 "Pay $49 / month"
+- **关键帧截图**:
 
-# 端到端测试（在真实 Chromium 中加载 dist/ 走完录屏、Alt+A 框选、跨页跳转、导出 ZIP 全流程）
-npm run test:e2e
+![#1 [00:04]](./screenshots/01-00m04s.png)
+
+**问题/观察备注**:
+> Submit button lacks a loading state — double clicks trigger duplicate charge requests.
 ```
 
 ---
 
-## 极简架构说明
+## Keyboard Shortcuts
 
-- `src/background/index.ts`：MV3 Service Worker，管理会话状态（持久化在 `chrome.storage.session`）、协调 Offscreen / Display Studio、执行 `captureVisibleTab` 与数据落盘。
-- `src/recorder/engine.ts`：通用 `MediaRecorder` 引擎，按 1s 切片流式写入 IndexedDB，避免大视频内存与消息体体积限制。
-- `src/offscreen/index.ts` & `src/studio/index.ts`：分别承接 `tabCapture` 与 `getDisplayMedia` 视频流采集。
-- `src/content/`：基于 Shadow DOM 隔离的悬浮控制条（`hud.ts`）、冻帧框选标注遮罩（`annotator.ts`）与高 DPI 红框合成器（`compositor.ts`）。
-- `src/review/index.ts`：回放校对与导出台，集成 `webm.ts` 时长修补、`markdown.ts` 报告生成与 `exporter.ts` ZIP 打包。
+| Shortcut | Action |
+| :--- | :--- |
+| `Alt+A` (macOS: `Option+A`) | Freeze current viewport and enter box annotation mode |
+| `Alt+Shift+A` | Global browser command fallback to trigger annotation |
+| `Enter` | Save annotation and immediately return to normal page interaction |
+| `Shift+Enter` | Insert a newline inside the annotation note |
+| `Esc` | Cancel annotation without saving |
+
+---
+
+## Architecture
+
+```text
+src/
+├── background/index.ts      # MV3 Service Worker: session state machine, tabCapture, captureVisibleTab
+├── recorder/engine.ts       # Shared MediaRecorder -> IndexedDB chunk writer (MP4 / WebM)
+├── offscreen/index.ts       # Single-tab capture via chrome.tabCapture + optional mic
+├── studio/index.ts          # Window/screen capture via getDisplayMedia + mic mixing
+├── content/
+│   ├── hud.ts               # Top-Layer frosted glass HUD (timer, pause, annotate, stop, discard)
+│   ├── annotator.ts         # Native <dialog>.showModal() multi-box + blur + per-box notes
+│   ├── compositor.ts        # Full-DPI Canvas compositor (irreversible mosaic + red callouts)
+│   ├── dom-inspector.ts     # Compact selector & text extractor underneath selection box
+│   └── ripple.ts            # Lightweight click ripple overlay during recording
+├── popup/index.ts           # Extension popup launcher & session history
+├── review/index.ts          # Playback workbench, timestamp seeking, clipboard image copy, ZIP export
+└── shared/                  # IndexedDB storage, Markdown generator, JSZip bundler, WebM duration patcher
+```
+
+---
+
+## Development & Testing
+
+```bash
+# Typecheck + production build
+npm run build
+
+# Unit tests (Vitest)
+npm run test:unit
+
+# End-to-end tests in real Chromium (tabCapture + getDisplayMedia + ZIP verification)
+npm run test:e2e
+
+# Package dist/ into release/pathmark-v0.1.0-chrome.zip
+npm run pack
+```
+
+---
+
+## Privacy & License
+
+- **100% Local-First**: PathMark has no backend server, no analytics, and makes zero network requests. Recordings and screenshots are stored solely in your browser's local IndexedDB until you export or delete them.
+- Released under the [MIT License](./LICENSE).

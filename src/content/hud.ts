@@ -79,11 +79,11 @@ export class RecordingHud {
           align-items: center;
           gap: 8px;
           padding: 7px 10px 7px 13px;
-          background: rgba(255, 255, 255, 0.48);
-          backdrop-filter: blur(24px) saturate(190%);
-          -webkit-backdrop-filter: blur(24px) saturate(190%);
+          background: rgba(255, 255, 255, 0.36);
+          backdrop-filter: blur(14px) saturate(165%);
+          -webkit-backdrop-filter: blur(14px) saturate(165%);
           color: #0f172a;
-          border: 1px solid rgba(255, 255, 255, 0.68);
+          border: 1px solid rgba(255, 255, 255, 0.65);
           border-radius: 999px;
           box-shadow:
             0 12px 32px rgba(15, 23, 42, 0.14),
@@ -203,9 +203,9 @@ export class RecordingHud {
           pointer-events: none;
           padding: 8px 14px;
           border-radius: 12px;
-          background: rgba(255, 255, 255, 0.56);
-          backdrop-filter: blur(22px) saturate(180%);
-          -webkit-backdrop-filter: blur(22px) saturate(180%);
+          background: rgba(255, 255, 255, 0.38);
+          backdrop-filter: blur(14px) saturate(165%);
+          -webkit-backdrop-filter: blur(14px) saturate(165%);
           border: 1px solid rgba(255, 255, 255, 0.72);
           color: #0f172a;
           font-size: 12px;

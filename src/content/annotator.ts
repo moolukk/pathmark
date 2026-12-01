@@ -25,19 +25,31 @@ function ensureDialogBackdropStyle(): void {
   (document.head || document.documentElement).appendChild(style);
 }
 
+type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
 export class AnnotatorOverlay {
   private dialog: HTMLDialogElement | null = null;
   private boxEl: HTMLDivElement | null = null;
   private badgeEl: HTMLSpanElement | null = null;
   private popoverEl: HTMLDivElement | null = null;
+  private popoverHeaderEl: HTMLDivElement | null = null;
   private textareaEl: HTMLTextAreaElement | null = null;
   private errorEl: HTMLDivElement | null = null;
   private submitBtn: HTMLButtonElement | null = null;
 
   private activeBox: BoundingBox | null = null;
   private drawing = false;
+  private movingBox = false;
+  private resizingCorner: ResizeCorner | null = null;
+  private draggingPopover = false;
+  private popoverManuallyMoved = false;
+
   private startX = 0;
   private startY = 0;
+  private originBox: BoundingBox | null = null;
+  private popoverDragOffsetX = 0;
+  private popoverDragOffsetY = 0;
+
   private submitting = false;
   private escListener: ((e: KeyboardEvent) => void) | null = null;
 
@@ -50,8 +62,6 @@ export class AnnotatorOverlay {
   public mount(): void {
     ensureDialogBackdropStyle();
 
-    // Native <dialog>.showModal() enters the Top Layer ABOVE every page modal/popover/z-index
-    // and escapes inertness imposed by any underlying <dialog>.showModal() or Radix focus trap.
     const dialog = document.createElement('dialog');
     dialog.setAttribute('data-pathmark-annotator', 'true');
     dialog.style.cssText =
@@ -74,7 +84,7 @@ export class AnnotatorOverlay {
           cursor: crosshair;
           user-select: none;
           touch-action: none;
-          background: ${hasBackdrop ? '#000' : 'rgba(15, 23, 42, 0.08)'};
+          background: ${hasBackdrop ? '#000' : 'rgba(15, 23, 42, 0.06)'};
         }
         .frozen-img {
           position: fixed;
@@ -88,7 +98,7 @@ export class AnnotatorOverlay {
         .dim-veil {
           position: fixed;
           inset: 0;
-          background: rgba(15, 23, 42, 0.08);
+          background: rgba(15, 23, 42, 0.05);
           pointer-events: none;
         }
         .hint-bar {
@@ -102,14 +112,15 @@ export class AnnotatorOverlay {
           gap: 10px;
           padding: 7px 14px 7px 10px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.54);
-          backdrop-filter: blur(24px) saturate(190%);
-          -webkit-backdrop-filter: blur(24px) saturate(190%);
-          border: 1px solid rgba(255, 255, 255, 0.72);
+          background: rgba(255, 255, 255, 0.38);
+          backdrop-filter: blur(14px) saturate(165%);
+          -webkit-backdrop-filter: blur(14px) saturate(165%);
+          border: 1px solid rgba(255, 255, 255, 0.65);
           color: #0f172a;
+          text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
           font-size: 12px;
           font-weight: 500;
-          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
+          box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
           z-index: 3;
         }
         .hint-tag {
@@ -117,6 +128,7 @@ export class AnnotatorOverlay {
           border-radius: 999px;
           background: rgba(15, 23, 42, 0.84);
           color: #f8fafc;
+          text-shadow: none;
           font-weight: 700;
           font-size: 11px;
         }
@@ -125,9 +137,13 @@ export class AnnotatorOverlay {
           display: none;
           pointer-events: none;
           border: 3px solid #ef4444;
-          background: rgba(239, 68, 68, 0.08);
-          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 8px 24px rgba(15, 23, 42, 0.22);
+          background: rgba(239, 68, 68, 0.07);
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 8px 24px rgba(15, 23, 42, 0.2);
           z-index: 2;
+        }
+        .selection-box.interactive {
+          pointer-events: auto;
+          cursor: move;
         }
         .box-badge {
           position: absolute;
@@ -141,25 +157,43 @@ export class AnnotatorOverlay {
           font-weight: 700;
           line-height: 18px;
           white-space: nowrap;
+          pointer-events: none;
           box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
         }
+        .handle {
+          position: absolute;
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: #ffffff;
+          border: 2px solid #ef4444;
+          box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+          display: none;
+        }
+        .selection-box.interactive .handle {
+          display: block;
+        }
+        .handle-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+        .handle-ne { top: -6px; right: -6px; cursor: nesw-resize; }
+        .handle-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+        .handle-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
         .popover {
           position: fixed;
           display: none;
           width: 332px;
           max-width: calc(100vw - 24px);
-          background: rgba(255, 255, 255, 0.62);
-          backdrop-filter: blur(28px) saturate(190%);
-          -webkit-backdrop-filter: blur(28px) saturate(190%);
+          background: rgba(255, 255, 255, 0.36);
+          backdrop-filter: blur(14px) saturate(165%);
+          -webkit-backdrop-filter: blur(14px) saturate(165%);
           color: #0f172a;
-          border: 1px solid rgba(255, 255, 255, 0.74);
+          border: 1px solid rgba(255, 255, 255, 0.65);
           border-radius: 16px;
           padding: 14px;
           box-shadow:
-            0 20px 44px rgba(15, 23, 42, 0.16),
+            0 18px 40px rgba(15, 23, 42, 0.16),
             0 2px 8px rgba(15, 23, 42, 0.06),
             0 0 0 1px rgba(15, 23, 42, 0.08),
-            inset 0 1px 0 rgba(255, 255, 255, 0.8);
+            inset 0 1px 0 rgba(255, 255, 255, 0.72);
           z-index: 4;
           cursor: default;
         }
@@ -169,7 +203,13 @@ export class AnnotatorOverlay {
           justify-content: space-between;
           margin-bottom: 9px;
           font-size: 11px;
-          color: #475569;
+          color: #334155;
+          text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+          cursor: grab;
+          user-select: none;
+        }
+        .popover-header:active {
+          cursor: grabbing;
         }
         .popover-title {
           display: inline-flex;
@@ -182,6 +222,7 @@ export class AnnotatorOverlay {
         .popover-badge {
           background: rgba(15, 23, 42, 0.84);
           color: #f8fafc;
+          text-shadow: none;
           border-radius: 7px;
           padding: 1px 7px;
           font-size: 11px;
@@ -192,8 +233,8 @@ export class AnnotatorOverlay {
           min-height: 78px;
           resize: vertical;
           border-radius: 10px;
-          border: 1px solid rgba(15, 23, 42, 0.14);
-          background: rgba(255, 255, 255, 0.68);
+          border: 1px solid rgba(15, 23, 42, 0.15);
+          background: rgba(255, 255, 255, 0.34);
           color: #0f172a;
           padding: 10px 11px;
           font-size: 13px;
@@ -202,12 +243,12 @@ export class AnnotatorOverlay {
           transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
         }
         textarea::placeholder {
-          color: #64748b;
+          color: #475569;
         }
         textarea:focus {
-          border-color: #60a5fa;
+          border-color: rgba(59, 130, 246, 0.65);
           box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
-          background: rgba(255, 255, 255, 0.88);
+          background: rgba(255, 255, 255, 0.56);
         }
         .error-text {
           margin-top: 6px;
@@ -224,7 +265,8 @@ export class AnnotatorOverlay {
         }
         .shortcut-tip {
           font-size: 11px;
-          color: #475569;
+          color: #334155;
+          text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
         }
         .btn-group {
           display: flex;
@@ -241,12 +283,12 @@ export class AnnotatorOverlay {
         }
         button:active { transform: scale(0.97); }
         .btn-cancel {
-          background: rgba(15, 23, 42, 0.06);
-          color: #334155;
-          border: 1px solid rgba(15, 23, 42, 0.1);
+          background: rgba(255, 255, 255, 0.48);
+          color: #1e293b;
+          border: 1px solid rgba(15, 23, 42, 0.12);
         }
         .btn-cancel:hover {
-          background: rgba(15, 23, 42, 0.11);
+          background: rgba(255, 255, 255, 0.78);
         }
         .btn-submit {
           background:
@@ -271,13 +313,17 @@ export class AnnotatorOverlay {
         <div class="dim-veil"></div>
         <div class="hint-bar">
           <span class="hint-tag">#${this.options.annotationNumber} · ${this.options.timestampLabel}</span>
-          <span>拖拽画红框 · 松开后输入备注 · Esc 取消</span>
+          <span>拖拽画红框 · 可拖动红框/弹窗微调 · Esc 取消</span>
         </div>
         <div class="selection-box">
           <span class="box-badge">#${this.options.annotationNumber}</span>
+          <span class="handle handle-nw" data-corner="nw"></span>
+          <span class="handle handle-ne" data-corner="ne"></span>
+          <span class="handle handle-sw" data-corner="sw"></span>
+          <span class="handle handle-se" data-corner="se"></span>
         </div>
         <div class="popover">
-          <div class="popover-header">
+          <div class="popover-header" title="按住拖动备注弹窗">
             <span class="popover-title">
               <span class="popover-badge">#${this.options.annotationNumber}</span>
               <span>${this.options.timestampLabel}</span>
@@ -287,7 +333,7 @@ export class AnnotatorOverlay {
           <textarea placeholder="描述当前卡点、问题或期望改动…"></textarea>
           <div class="error-text"></div>
           <div class="popover-footer">
-            <span class="shortcut-tip">可重新拖拽改框</span>
+            <span class="shortcut-tip">可拖动红框或弹窗</span>
             <div class="btn-group">
               <button type="button" class="btn-cancel">取消 (Esc)</button>
               <button type="button" class="btn-submit">确认保存</button>
@@ -302,12 +348,12 @@ export class AnnotatorOverlay {
     this.boxEl = shadow.querySelector('.selection-box') as HTMLDivElement;
     this.badgeEl = shadow.querySelector('.box-badge') as HTMLSpanElement;
     this.popoverEl = shadow.querySelector('.popover') as HTMLDivElement;
+    this.popoverHeaderEl = shadow.querySelector('.popover-header') as HTMLDivElement;
     this.textareaEl = shadow.querySelector('textarea') as HTMLTextAreaElement;
     this.errorEl = shadow.querySelector('.error-text') as HTMLDivElement;
     this.submitBtn = shadow.querySelector('.btn-submit') as HTMLButtonElement;
     const cancelBtn = shadow.querySelector('.btn-cancel') as HTMLButtonElement;
 
-    // Prevent host page focus-traps (Radix/React FocusLock) from stealing focus
     dialog.addEventListener('focusin', (e) => e.stopPropagation());
     dialog.addEventListener('focusout', (e) => e.stopPropagation());
     dialog.addEventListener('cancel', (e) => {
@@ -323,13 +369,140 @@ export class AnnotatorOverlay {
   }
 
   private bindEvents(backdrop: HTMLDivElement, cancelBtn: HTMLButtonElement): void {
+    // 1. Dragging / resizing the red selection box
+    this.boxEl?.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.button !== 0 || !this.activeBox || !this.boxEl) return;
+      e.stopPropagation();
+
+      const target = e.target as HTMLElement | null;
+      const corner = target?.dataset?.corner as ResizeCorner | undefined;
+      this.startX = e.clientX;
+      this.startY = e.clientY;
+      this.originBox = { ...this.activeBox };
+
+      if (corner) {
+        this.resizingCorner = corner;
+      } else {
+        this.movingBox = true;
+      }
+      this.boxEl.setPointerCapture(e.pointerId);
+    });
+
+    this.boxEl?.addEventListener('pointermove', (e: PointerEvent) => {
+      if ((!this.movingBox && !this.resizingCorner) || !this.originBox) return;
+      e.stopPropagation();
+
+      const dx = e.clientX - this.startX;
+      const dy = e.clientY - this.startY;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const dpr = window.devicePixelRatio || 1;
+
+      if (this.movingBox) {
+        const nextX = clamp(Math.round(this.originBox.x + dx), 0, Math.max(0, vw - this.originBox.width));
+        const nextY = clamp(Math.round(this.originBox.y + dy), 0, Math.max(0, vh - this.originBox.height));
+        this.activeBox = {
+          ...this.originBox,
+          x: nextX,
+          y: nextY,
+          viewportWidth: vw,
+          viewportHeight: vh,
+          devicePixelRatio: dpr,
+        };
+      } else if (this.resizingCorner) {
+        const orig = this.originBox;
+        const right = orig.x + orig.width;
+        const bottom = orig.y + orig.height;
+        const minSize = 12;
+
+        let x1 = orig.x;
+        let y1 = orig.y;
+        let x2 = right;
+        let y2 = bottom;
+
+        if (this.resizingCorner.includes('w')) {
+          x1 = clamp(Math.round(orig.x + dx), 0, right - minSize);
+        }
+        if (this.resizingCorner.includes('e')) {
+          x2 = clamp(Math.round(right + dx), orig.x + minSize, vw);
+        }
+        if (this.resizingCorner.includes('n')) {
+          y1 = clamp(Math.round(orig.y + dy), 0, bottom - minSize);
+        }
+        if (this.resizingCorner.includes('s')) {
+          y2 = clamp(Math.round(bottom + dy), orig.y + minSize, vh);
+        }
+
+        this.activeBox = {
+          x: x1,
+          y: y1,
+          width: x2 - x1,
+          height: y2 - y1,
+          viewportWidth: vw,
+          viewportHeight: vh,
+          devicePixelRatio: dpr,
+        };
+      }
+
+      if (this.activeBox) {
+        this.renderBox(this.activeBox, true);
+        if (!this.popoverManuallyMoved) {
+          this.positionPopoverNearBox(this.activeBox);
+        }
+      }
+    });
+
+    const endBoxTransform = (e: PointerEvent) => {
+      if (!this.movingBox && !this.resizingCorner) return;
+      e.stopPropagation();
+      this.movingBox = false;
+      this.resizingCorner = null;
+      this.originBox = null;
+    };
+    this.boxEl?.addEventListener('pointerup', endBoxTransform);
+    this.boxEl?.addEventListener('pointercancel', endBoxTransform);
+
+    // 2. Dragging the note popover by its header
+    this.popoverHeaderEl?.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.button !== 0 || !this.popoverEl || !this.popoverHeaderEl) return;
+      e.stopPropagation();
+      this.draggingPopover = true;
+      this.popoverManuallyMoved = true;
+      const rect = this.popoverEl.getBoundingClientRect();
+      this.popoverDragOffsetX = e.clientX - rect.left;
+      this.popoverDragOffsetY = e.clientY - rect.top;
+      this.popoverHeaderEl.setPointerCapture(e.pointerId);
+    });
+
+    this.popoverHeaderEl?.addEventListener('pointermove', (e: PointerEvent) => {
+      if (!this.draggingPopover || !this.popoverEl) return;
+      e.stopPropagation();
+      const rect = this.popoverEl.getBoundingClientRect();
+      const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+      this.popoverEl.style.left = `${clamp(e.clientX - this.popoverDragOffsetX, 8, maxX)}px`;
+      this.popoverEl.style.top = `${clamp(e.clientY - this.popoverDragOffsetY, 8, maxY)}px`;
+    });
+
+    const endPopoverDrag = () => {
+      this.draggingPopover = false;
+    };
+    this.popoverHeaderEl?.addEventListener('pointerup', endPopoverDrag);
+    this.popoverHeaderEl?.addEventListener('pointercancel', endPopoverDrag);
+
+    // 3. Drawing a new red rectangle on the backdrop
     backdrop.addEventListener('pointerdown', (e: PointerEvent) => {
       if (e.button !== 0) return;
-      if (this.popoverEl && e.composedPath().includes(this.popoverEl)) {
+      const path = e.composedPath();
+      if (
+        (this.popoverEl && path.includes(this.popoverEl)) ||
+        (this.boxEl && path.includes(this.boxEl))
+      ) {
         return;
       }
 
       this.drawing = true;
+      this.popoverManuallyMoved = false;
       this.startX = e.clientX;
       this.startY = e.clientY;
       this.activeBox = null;
@@ -340,15 +513,18 @@ export class AnnotatorOverlay {
       if (this.errorEl) {
         this.errorEl.textContent = '';
       }
-      this.renderBox({
-        x: e.clientX,
-        y: e.clientY,
-        width: 0,
-        height: 0,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight,
-        devicePixelRatio: window.devicePixelRatio || 1,
-      });
+      this.renderBox(
+        {
+          x: e.clientX,
+          y: e.clientY,
+          width: 0,
+          height: 0,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          devicePixelRatio: window.devicePixelRatio || 1,
+        },
+        false,
+      );
       backdrop.setPointerCapture(e.pointerId);
     });
 
@@ -363,7 +539,7 @@ export class AnnotatorOverlay {
         window.innerHeight,
         window.devicePixelRatio || 1,
       );
-      this.renderBox(box);
+      this.renderBox(box, false);
     });
 
     const finishDrag = (e: PointerEvent) => {
@@ -382,12 +558,13 @@ export class AnnotatorOverlay {
       if (box.width < 8 || box.height < 8) {
         if (this.boxEl) {
           this.boxEl.style.display = 'none';
+          this.boxEl.classList.remove('interactive');
         }
         return;
       }
 
       this.activeBox = box;
-      this.renderBox(box);
+      this.renderBox(box, true);
       this.openPopover(box);
     };
 
@@ -423,9 +600,10 @@ export class AnnotatorOverlay {
     window.addEventListener('keydown', this.escListener, { capture: true });
   }
 
-  private renderBox(box: BoundingBox): void {
+  private renderBox(box: BoundingBox, interactive: boolean): void {
     if (!this.boxEl || !this.badgeEl) return;
     this.boxEl.style.display = 'block';
+    this.boxEl.classList.toggle('interactive', interactive);
     this.boxEl.style.left = `${box.x}px`;
     this.boxEl.style.top = `${box.y}px`;
     this.boxEl.style.width = `${box.width}px`;
@@ -435,12 +613,10 @@ export class AnnotatorOverlay {
     this.badgeEl.style.left = box.y < 30 ? '4px' : '-3px';
   }
 
-  private openPopover(box: BoundingBox): void {
-    if (!this.popoverEl || !this.textareaEl) return;
-    this.popoverEl.style.display = 'block';
-
-    const cardWidth = Math.min(320, window.innerWidth - 24);
-    const cardHeight = 195;
+  private positionPopoverNearBox(box: BoundingBox): void {
+    if (!this.popoverEl) return;
+    const cardWidth = Math.min(332, window.innerWidth - 24);
+    const cardHeight = 198;
     const gap = 10;
 
     const left = clamp(box.x, 12, Math.max(12, window.innerWidth - cardWidth - 12));
@@ -457,6 +633,12 @@ export class AnnotatorOverlay {
 
     this.popoverEl.style.left = `${left}px`;
     this.popoverEl.style.top = `${top}px`;
+  }
+
+  private openPopover(box: BoundingBox): void {
+    if (!this.popoverEl || !this.textareaEl) return;
+    this.popoverEl.style.display = 'block';
+    this.positionPopoverNearBox(box);
 
     window.setTimeout(() => {
       this.textareaEl?.focus();
@@ -518,6 +700,7 @@ export class AnnotatorOverlay {
     this.boxEl = null;
     this.badgeEl = null;
     this.popoverEl = null;
+    this.popoverHeaderEl = null;
     this.textareaEl = null;
     this.errorEl = null;
     this.submitBtn = null;

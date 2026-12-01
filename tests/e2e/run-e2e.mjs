@@ -224,6 +224,24 @@ async function runTabCaptureScenario(baseUrl) {
     await targetPage.mouse.move(360, 230, { steps: 5 });
     await targetPage.mouse.up();
 
+    // Drag inside the red box to move it (+60px right, +40px down) and verify coordinates update
+    const boxBeforeMove = await targetPage.evaluate(() => {
+      const el = document.querySelector('[data-pathmark-annotator-shadow="true"]')?.shadowRoot?.querySelector('.selection-box');
+      return el ? { left: parseInt(el.style.left, 10), top: parseInt(el.style.top, 10) } : null;
+    });
+    await targetPage.mouse.move(220, 175);
+    await targetPage.mouse.down();
+    await targetPage.mouse.move(280, 215, { steps: 4 });
+    await targetPage.mouse.up();
+    const boxAfterMove = await targetPage.evaluate(() => {
+      const el = document.querySelector('[data-pathmark-annotator-shadow="true"]')?.shadowRoot?.querySelector('.selection-box');
+      return el ? { left: parseInt(el.style.left, 10), top: parseInt(el.style.top, 10) } : null;
+    });
+    assert.ok(
+      boxBeforeMove && boxAfterMove && boxAfterMove.left > boxBeforeMove.left + 40 && boxAfterMove.top > boxBeforeMove.top + 25,
+      `Expected red box to move when dragged inside: before=${JSON.stringify(boxBeforeMove)}, after=${JSON.stringify(boxAfterMove)}`,
+    );
+
     const textarea = targetPage.locator('[data-pathmark-annotator-shadow="true"] textarea');
     await textarea.waitFor({ state: 'visible', timeout: 5000 });
     await textarea.fill('tabCapture 顶部弹窗上方红框标注');

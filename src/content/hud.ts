@@ -63,7 +63,7 @@ export class RecordingHud {
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `
       <style>
-        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
         .pill {
           position: fixed;
           top: 16px;
@@ -72,13 +72,18 @@ export class RecordingHud {
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          padding: 7px 10px 7px 12px;
-          background: rgba(15, 23, 42, 0.94);
-          backdrop-filter: blur(10px);
-          color: #f8fafc;
-          border: 1px solid rgba(255, 255, 255, 0.16);
+          padding: 7px 10px 7px 13px;
+          background: rgba(255, 255, 255, 0.80);
+          backdrop-filter: blur(22px) saturate(180%);
+          -webkit-backdrop-filter: blur(22px) saturate(180%);
+          color: #0f172a;
+          border: 1px solid rgba(255, 255, 255, 0.88);
           border-radius: 999px;
-          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+          box-shadow:
+            0 12px 32px rgba(15, 23, 42, 0.12),
+            0 2px 6px rgba(15, 23, 42, 0.06),
+            0 0 0 1px rgba(148, 163, 184, 0.22),
+            inset 0 1px 0 rgba(255, 255, 255, 0.9);
           font-size: 12px;
           user-select: none;
         }
@@ -94,35 +99,35 @@ export class RecordingHud {
           width: 8px;
           height: 8px;
           border-radius: 50%;
-          background: #ef4444;
-          box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
-          animation: pulse 1.5s infinite;
+          background: #f43f5e;
+          box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55);
+          animation: pulse 1.6s infinite;
         }
         .dot.paused {
           background: #f59e0b;
           animation: none;
-          box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+          box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
         }
         @keyframes pulse {
-          0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
-          70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+          0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.5); }
+          70% { box-shadow: 0 0 0 6px rgba(244, 63, 94, 0); }
+          100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
         }
         .timer {
           font-variant-numeric: tabular-nums;
           font-weight: 700;
-          letter-spacing: 0.02em;
-          color: #f8fafc;
+          letter-spacing: 0.01em;
+          color: #0f172a;
           white-space: nowrap;
         }
         .timer.paused {
-          color: #fcd34d;
+          color: #b45309;
         }
         .count {
-          padding: 2px 7px;
+          padding: 2px 8px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.1);
-          color: #cbd5e1;
+          background: rgba(15, 23, 42, 0.06);
+          color: #475569;
           font-size: 11px;
           font-weight: 600;
           white-space: nowrap;
@@ -130,47 +135,63 @@ export class RecordingHud {
         button {
           border: none;
           border-radius: 999px;
-          padding: 5px 11px;
+          padding: 6px 12px;
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
           white-space: nowrap;
-          transition: transform 0.1s ease, filter 0.15s ease;
+          transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease, filter 0.15s ease;
         }
-        button:hover { filter: brightness(1.1); }
+        button:hover { filter: brightness(0.98); }
         button:active { transform: scale(0.97); }
         button:disabled { opacity: 0.55; cursor: wait; }
         .btn-annotate {
-          background: #ef4444;
-          color: #ffffff;
+          background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 42%, #cdeaff 76%, #ccf7e8 100%);
+          color: #1e1b4b;
+          border: 1px solid rgba(167, 139, 250, 0.35);
+          box-shadow: 0 2px 8px rgba(139, 92, 246, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+        }
+        .btn-annotate:hover {
+          box-shadow: 0 4px 12px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
         }
         .btn-pause {
-          background: #1e293b;
-          color: #f8fafc;
-          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(15, 23, 42, 0.055);
+          color: #1e293b;
+          border: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        .btn-pause:hover {
+          background: rgba(15, 23, 42, 0.09);
         }
         .btn-pause.paused {
-          background: #d97706;
-          color: #ffffff;
-          border-color: transparent;
+          background: rgba(254, 243, 199, 0.92);
+          color: #92400e;
+          border-color: rgba(245, 158, 11, 0.38);
         }
         .btn-stop {
-          background: #334155;
-          color: #f8fafc;
+          background: rgba(255, 255, 255, 0.75);
+          color: #334155;
+          border: 1px solid rgba(148, 163, 184, 0.32);
+        }
+        .btn-stop:hover {
+          background: rgba(255, 241, 242, 0.92);
+          color: #be123c;
+          border-color: rgba(244, 63, 94, 0.28);
         }
         .toast {
           position: fixed;
-          top: 64px;
+          top: 66px;
           right: 16px;
           pointer-events: none;
           padding: 8px 14px;
-          border-radius: 10px;
-          background: rgba(15, 23, 42, 0.94);
-          border: 1px solid rgba(74, 222, 128, 0.35);
-          color: #86efac;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.88);
+          backdrop-filter: blur(18px) saturate(180%);
+          -webkit-backdrop-filter: blur(18px) saturate(180%);
+          border: 1px solid rgba(167, 139, 250, 0.32);
+          color: #1e1b4b;
           font-size: 12px;
           font-weight: 600;
-          box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+          box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.7) inset;
           opacity: 0;
           transform: translateY(-6px);
           transition: opacity 0.18s ease, transform 0.18s ease;

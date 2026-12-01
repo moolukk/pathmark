@@ -67,14 +67,14 @@ export class AnnotatorOverlay {
 
     shadow.innerHTML = `
       <style>
-        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
         .backdrop {
           position: fixed;
           inset: 0;
           cursor: crosshair;
           user-select: none;
           touch-action: none;
-          background: ${hasBackdrop ? '#000' : 'rgba(15, 23, 42, 0.14)'};
+          background: ${hasBackdrop ? '#000' : 'rgba(15, 23, 42, 0.08)'};
         }
         .frozen-img {
           position: fixed;
@@ -88,33 +88,36 @@ export class AnnotatorOverlay {
         .dim-veil {
           position: fixed;
           inset: 0;
-          background: rgba(15, 23, 42, 0.12);
+          background: rgba(15, 23, 42, 0.08);
           pointer-events: none;
         }
         .hint-bar {
           position: fixed;
-          top: 14px;
+          top: 16px;
           left: 50%;
           transform: translateX(-50%);
           pointer-events: none;
           display: inline-flex;
           align-items: center;
           gap: 10px;
-          padding: 7px 14px;
+          padding: 7px 14px 7px 10px;
           border-radius: 999px;
-          background: rgba(15, 23, 42, 0.9);
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          color: #f8fafc;
+          background: rgba(255, 255, 255, 0.86);
+          backdrop-filter: blur(20px) saturate(180%);
+          -webkit-backdrop-filter: blur(20px) saturate(180%);
+          border: 1px solid rgba(255, 255, 255, 0.9);
+          color: #0f172a;
           font-size: 12px;
           font-weight: 500;
-          box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(148, 163, 184, 0.22);
           z-index: 3;
         }
         .hint-tag {
-          padding: 2px 7px;
+          padding: 3px 9px;
           border-radius: 999px;
-          background: #ef4444;
-          color: #fff;
+          background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 45%, #cdeaff 100%);
+          color: #1e1b4b;
+          border: 1px solid rgba(167, 139, 250, 0.35);
           font-weight: 700;
           font-size: 11px;
         }
@@ -124,7 +127,7 @@ export class AnnotatorOverlay {
           pointer-events: none;
           border: 3px solid #ef4444;
           background: rgba(239, 68, 68, 0.08);
-          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85), 0 8px 24px rgba(0, 0, 0, 0.25);
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 8px 24px rgba(15, 23, 42, 0.22);
           z-index: 2;
         }
         .box-badge {
@@ -132,25 +135,31 @@ export class AnnotatorOverlay {
           top: -26px;
           left: -3px;
           padding: 2px 8px;
-          border-radius: 6px;
+          border-radius: 7px;
           background: #ef4444;
           color: #fff;
           font-size: 12px;
           font-weight: 700;
           line-height: 18px;
           white-space: nowrap;
+          box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
         }
         .popover {
           position: fixed;
           display: none;
-          width: 320px;
+          width: 332px;
           max-width: calc(100vw - 24px);
-          background: #0f172a;
-          color: #f8fafc;
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          border-radius: 12px;
-          padding: 12px;
-          box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+          background: rgba(255, 255, 255, 0.88);
+          backdrop-filter: blur(24px) saturate(180%);
+          -webkit-backdrop-filter: blur(24px) saturate(180%);
+          color: #0f172a;
+          border: 1px solid rgba(255, 255, 255, 0.92);
+          border-radius: 16px;
+          padding: 14px;
+          box-shadow:
+            0 20px 44px rgba(15, 23, 42, 0.16),
+            0 2px 8px rgba(15, 23, 42, 0.06),
+            0 0 0 1px rgba(148, 163, 184, 0.22);
           z-index: 4;
           cursor: default;
         }
@@ -158,46 +167,53 @@ export class AnnotatorOverlay {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          margin-bottom: 8px;
-          font-size: 12px;
-          color: #94a3b8;
+          margin-bottom: 9px;
+          font-size: 11px;
+          color: #64748b;
         }
         .popover-title {
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          font-weight: 600;
-          color: #f8fafc;
+          font-weight: 700;
+          font-size: 12px;
+          color: #0f172a;
         }
         .popover-badge {
-          background: #ef4444;
-          color: #fff;
-          border-radius: 6px;
-          padding: 1px 6px;
+          background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 50%, #cdeaff 100%);
+          color: #1e1b4b;
+          border: 1px solid rgba(167, 139, 250, 0.35);
+          border-radius: 7px;
+          padding: 1px 7px;
           font-size: 11px;
           font-weight: 700;
         }
         textarea {
           width: 100%;
-          min-height: 76px;
+          min-height: 78px;
           resize: vertical;
-          border-radius: 8px;
-          border: 1px solid #334155;
-          background: #1e293b;
-          color: #f8fafc;
-          padding: 9px 10px;
+          border-radius: 10px;
+          border: 1px solid rgba(148, 163, 184, 0.38);
+          background: rgba(255, 255, 255, 0.82);
+          color: #0f172a;
+          padding: 10px 11px;
           font-size: 13px;
           line-height: 1.5;
           outline: none;
+          transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        textarea::placeholder {
+          color: #94a3b8;
         }
         textarea:focus {
-          border-color: #ef4444;
-          box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+          border-color: #a78bfa;
+          box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.22);
+          background: #ffffff;
         }
         .error-text {
           margin-top: 6px;
           font-size: 12px;
-          color: #fca5a5;
+          color: #e11d48;
           min-height: 16px;
         }
         .popover-footer {
@@ -209,7 +225,7 @@ export class AnnotatorOverlay {
         }
         .shortcut-tip {
           font-size: 11px;
-          color: #94a3b8;
+          color: #64748b;
         }
         .btn-group {
           display: flex;
@@ -217,20 +233,30 @@ export class AnnotatorOverlay {
         }
         button {
           border: none;
-          border-radius: 8px;
-          padding: 6px 12px;
+          border-radius: 999px;
+          padding: 6px 13px;
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
+          transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
         }
+        button:active { transform: scale(0.97); }
         .btn-cancel {
-          background: #1e293b;
-          color: #cbd5e1;
-          border: 1px solid #334155;
+          background: rgba(15, 23, 42, 0.055);
+          color: #475569;
+          border: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        .btn-cancel:hover {
+          background: rgba(15, 23, 42, 0.09);
         }
         .btn-submit {
-          background: #ef4444;
-          color: #fff;
+          background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 42%, #cdeaff 76%, #ccf7e8 100%);
+          color: #1e1b4b;
+          border: 1px solid rgba(167, 139, 250, 0.38);
+          box-shadow: 0 2px 8px rgba(139, 92, 246, 0.16);
+        }
+        .btn-submit:hover {
+          box-shadow: 0 4px 12px rgba(139, 92, 246, 0.24);
         }
         .btn-submit:disabled {
           opacity: 0.6;

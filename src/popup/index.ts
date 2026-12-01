@@ -43,8 +43,9 @@ function renderState(state: ActiveRecordingState): void {
     recUrl.textContent = state.startUrl || '';
     const isPaused = state.status === 'paused';
     togglePauseBtn.textContent = isPaused ? '继续录制' : '暂停录制';
-    togglePauseBtn.style.background = isPaused ? '#d97706' : '#1e293b';
-    togglePauseBtn.style.color = isPaused ? '#ffffff' : '#e2e8f0';
+    togglePauseBtn.style.background = isPaused ? 'rgba(254, 243, 199, 0.92)' : 'rgba(255, 255, 255, 0.78)';
+    togglePauseBtn.style.color = isPaused ? '#92400e' : '#334155';
+    togglePauseBtn.style.borderColor = isPaused ? 'rgba(245, 158, 11, 0.38)' : 'rgba(148, 163, 184, 0.28)';
 
     const updateClock = () => {
       const formatted = formatElapsedTime(computeActiveElapsedMs(state));

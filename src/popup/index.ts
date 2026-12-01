@@ -1,0 +1,161 @@
+import { listSessions } from '../shared/db';
+import { formatElapsedTime, isInjectableWebUrl } from '../shared/format';
+import type { ActiveRecordingState, ExtensionMessage, MessageResponse } from '../shared/types';
+
+const idlePanel = document.getElementById('idlePanel') as HTMLDivElement;
+const recordingPanel = document.getElementById('recordingPanel') as HTMLDivElement;
+const startTabBtn = document.getElementById('startTabBtn') as HTMLButtonElement;
+const startDisplayBtn = document.getElementById('startDisplayBtn') as HTMLButtonElement;
+const triggerAnnotateBtn = document.getElementById('triggerAnnotateBtn') as HTMLButtonElement;
+const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
+const openReviewBtn = document.getElementById('openReviewBtn') as HTMLButtonElement;
+const errorBox = document.getElementById('errorBox') as HTMLDivElement;
+const recTimer = document.getElementById('recTimer') as HTMLSpanElement;
+const recCount = document.getElementById('recCount') as HTMLSpanElement;
+const recUrl = document.getElementById('recUrl') as HTMLDivElement;
+const historyList = document.getElementById('historyList') as HTMLDivElement;
+
+let timerHandle: number | null = null;
+
+function showError(msg: string): void {
+  errorBox.textContent = msg;
+  errorBox.style.display = 'block';
+}
+
+function clearError(): void {
+  errorBox.textContent = '';
+  errorBox.style.display = 'none';
+}
+
+function renderState(state: ActiveRecordingState): void {
+  if (timerHandle !== null) {
+    window.clearInterval(timerHandle);
+    timerHandle = null;
+  }
+
+  if (state.status === 'recording' && state.startedAtMs) {
+    idlePanel.hidden = true;
+    recordingPanel.hidden = false;
+    recCount.textContent = `${state.annotationCount} 处标注`;
+    recUrl.textContent = state.startUrl || '';
+    const updateClock = () => {
+      recTimer.textContent = formatElapsedTime(Date.now() - state.startedAtMs!);
+    };
+    updateClock();
+    timerHandle = window.setInterval(updateClock, 300);
+  } else {
+    idlePanel.hidden = false;
+    recordingPanel.hidden = true;
+  }
+}
+
+async function renderHistory(): Promise<void> {
+  const sessions = await listSessions();
+  const completed = sessions.filter((s) => s.status === 'completed').slice(0, 4);
+  if (completed.length === 0) {
+    historyList.innerHTML = '<div class="empty">暂无历史录制</div>';
+    return;
+  }
+
+  historyList.innerHTML = '';
+  for (const session of completed) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'history-item';
+
+    const urlSpan = document.createElement('span');
+    urlSpan.className = 'history-url';
+    urlSpan.textContent = session.startUrl.replace(/^https?:\/\//, '');
+
+    const timeSpan = document.createElement('span');
+    timeSpan.className = 'history-time';
+    timeSpan.textContent = formatElapsedTime(session.durationMs);
+
+    btn.append(urlSpan, timeSpan);
+    btn.addEventListener('click', () => {
+      const url = chrome.runtime.getURL(`review.html?sessionId=${encodeURIComponent(session.id)}`);
+      void chrome.tabs.create({ url, active: true });
+      window.close();
+    });
+    historyList.appendChild(btn);
+  }
+}
+
+startTabBtn.addEventListener('click', async () => {
+  clearError();
+  startTabBtn.disabled = true;
+  startTabBtn.textContent = '正在启动录制…';
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.windowId) {
+      throw new Error('未找到当前活动标签页');
+    }
+    if (!isInjectableWebUrl(tab.url)) {
+      throw new Error('当前页面为浏览器内置页，请切换到 http:// 或 https:// 网页后再开始录制（或使用下方“录制屏幕/窗口”）。');
+    }
+
+    const res = (await chrome.runtime.sendMessage({
+      type: 'START_TAB_RECORDING',
+      tabId: tab.id,
+      windowId: tab.windowId,
+      url: tab.url || '',
+      title: tab.title || '',
+    } satisfies ExtensionMessage)) as MessageResponse<ActiveRecordingState>;
+
+    if (!res?.ok) {
+      throw new Error(res?.error || '启动录制失败');
+    }
+
+    window.close();
+  } catch (err) {
+    startTabBtn.disabled = false;
+    startTabBtn.textContent = '开始录制当前标签页';
+    showError(err instanceof Error ? err.message : String(err));
+  }
+});
+
+startDisplayBtn.addEventListener('click', async () => {
+  clearError();
+  await chrome.runtime.sendMessage({ type: 'OPEN_DISPLAY_STUDIO' } satisfies ExtensionMessage);
+  window.close();
+});
+
+triggerAnnotateBtn.addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) {
+    await chrome.tabs
+      .sendMessage(tab.id, { type: 'TOGGLE_ANNOTATION_OVERLAY' } satisfies ExtensionMessage)
+      .catch(() => {});
+  }
+  window.close();
+});
+
+stopBtn.addEventListener('click', async () => {
+  stopBtn.disabled = true;
+  stopBtn.textContent = '正在生成导出台…';
+  await chrome.runtime.sendMessage({ type: 'STOP_RECORDING' } satisfies ExtensionMessage);
+  window.close();
+});
+
+openReviewBtn.addEventListener('click', () => {
+  const url = chrome.runtime.getURL('review.html');
+  void chrome.tabs.create({ url, active: true });
+  window.close();
+});
+
+chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
+  if (message.type === 'STATE_UPDATED') {
+    renderState(message.state);
+  }
+});
+
+void chrome.runtime
+  .sendMessage({ type: 'GET_RECORDING_STATE' } satisfies ExtensionMessage)
+  .then((res: MessageResponse<ActiveRecordingState> | undefined) => {
+    if (res?.ok && res.data) {
+      renderState(res.data);
+    }
+  });
+
+void renderHistory();

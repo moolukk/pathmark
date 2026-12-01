@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PathMark — 走查回放与导出台</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #0b1120;
+        color: #f8fafc;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding: 12px 24px;
+        background: rgba(11, 17, 32, 0.92);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid #1e293b;
+      }
+      .topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+      .brand-box {
+        width: 20px;
+        height: 20px;
+        border-radius: 5px;
+        border: 2px solid #ef4444;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .brand-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #ef4444;
+      }
+      select {
+        background: #111827;
+        color: #f8fafc;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 13px;
+        max-width: 320px;
+      }
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        border: none;
+        border-radius: 8px;
+        padding: 8px 13px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: filter 0.15s ease;
+      }
+      button:hover { filter: brightness(1.08); }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .btn-primary {
+        background: #ef4444;
+        color: #fff;
+      }
+      .btn-secondary {
+        background: #1e293b;
+        color: #e2e8f0;
+        border: 1px solid #334155;
+      }
+      .btn-danger {
+        background: rgba(239, 68, 68, 0.12);
+        color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.3);
+      }
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px 24px 40px;
+      }
+      .empty-state {
+        margin: 60px auto;
+        max-width: 520px;
+        text-align: center;
+        background: #111827;
+        border: 1px solid #1e293b;
+        border-radius: 16px;
+        padding: 36px 24px;
+        color: #94a3b8;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 980px) {
+        .grid { grid-template-columns: 1fr; }
+      }
+      .card {
+        background: #111827;
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .video-wrap {
+        background: #000;
+        border-radius: 10px;
+        overflow: hidden;
+        aspect-ratio: 16 / 9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      video {
+        width: 100%;
+        height: 100%;
+        max-height: 540px;
+        object-fit: contain;
+        background: #000;
+      }
+      .meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-top: 14px;
+        font-size: 13px;
+        color: #94a3b8;
+      }
+      .meta-row strong { color: #e2e8f0; }
+      .md-section {
+        margin-top: 18px;
+      }
+      .md-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #cbd5e1;
+      }
+      pre {
+        margin: 0;
+        background: #020617;
+        border: 1px solid #1e293b;
+        border-radius: 10px;
+        padding: 14px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        color: #cbd5e1;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 420px;
+        overflow: auto;
+      }
+      .timeline-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      .timeline-title {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .timeline-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .ann-card {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        padding: 12px;
+      }
+      .ann-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .ann-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .ann-index {
+        background: #ef4444;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 6px;
+        flex-shrink: 0;
+      }
+      .time-btn {
+        background: #1e293b;
+        color: #93c5fd;
+        border: 1px solid #334155;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .ann-del {
+        background: transparent;
+        color: #94a3b8;
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+      .ann-del:hover { color: #fca5a5; }
+      .ann-url {
+        font-size: 12px;
+        color: #94a3b8;
+        word-break: break-all;
+        margin-bottom: 8px;
+      }
+      .ann-shot {
+        width: 100%;
+        border-radius: 8px;
+        border: 1px solid #334155;
+        cursor: zoom-in;
+        display: block;
+        margin-bottom: 8px;
+      }
+      .ann-note {
+        width: 100%;
+        min-height: 64px;
+        background: #111827;
+        color: #f8fafc;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 13px;
+        line-height: 1.5;
+        resize: vertical;
+      }
+      .ann-coords {
+        margin-top: 6px;
+        font-size: 11px;
+        color: #64748b;
+      }
+      .lightbox {
+        position: fixed;
+        inset: 0;
+        background: rgba(2, 6, 23, 0.9);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        z-index: 100;
+        cursor: zoom-out;
+      }
+      .lightbox.open { display: flex; }
+      .lightbox img {
+        max-width: 95vw;
+        max-height: 92vh;
+        border-radius: 10px;
+        border: 1px solid #334155;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-box"><span class="brand-dot"></span></span>
+          <span>PathMark 导出工作台</span>
+        </div>
+        <select id="sessionSelect" aria-label="选择走查会话"></select>
+      </div>
+      <div class="topbar-actions">
+        <button id="exportZipBtn" class="btn-primary" type="button">导出 ZIP 包（视频 + MD + 截图）</button>
+        <button id="copyMdBtn" class="btn-secondary" type="button">复制 Markdown</button>
+        <button id="downloadMdBtn" class="btn-secondary" type="button">下载 report.md</button>
+        <button id="downloadVideoBtn" class="btn-secondary" type="button">下载视频</button>
+        <button id="deleteSessionBtn" class="btn-danger" type="button">删除记录</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="emptyState" class="empty-state" hidden>
+        <h2>暂无可导出的录制记录</h2>
+        <p>点击浏览器右上角 PathMark 扩展图标开始一次产品走查录屏，使用 Alt+A 随时框选画红框并标注。</p>
+      </div>
+
+      <div id="workspace" class="grid" hidden>
+        <section class="card">
+          <div class="video-wrap">
+            <video id="videoPlayer" controls playsinline></video>
+          </div>
+          <div id="metaRow" class="meta-row"></div>
+          <div class="md-section">
+            <div class="md-header">
+              <span>结构化 Markdown 报告预览（可直接喂给 AI Agent 或贴入 Issue）</span>
+            </div>
+            <pre id="markdownPreview"></pre>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="timeline-head">
+            <span class="timeline-title">时间轴标注 (<span id="annCount">0</span>)</span>
+            <span style="font-size: 12px; color: #94a3b8;">点击时间戳跳转对应视频画面</span>
+          </div>
+          <div id="timelineList" class="timeline-list"></div>
+        </section>
+      </div>
+    </main>
+
+    <div id="lightbox" class="lightbox">
+      <img id="lightboxImg" alt="Screenshot preview" />
+    </div>
+
+    <script type="module" src="/src/review/index.ts"></script>
+  </body>
+</html>

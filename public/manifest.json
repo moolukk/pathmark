@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "PathMark — AI Walkthrough Recorder",
+  "version": "0.1.0",
+  "description": "High signal-to-noise screen recorder with instant Alt+A box annotations, timestamps, and Markdown/ZIP export for AI Agents.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "tabCapture",
+    "offscreen",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PathMark 录屏标注",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-annotation": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "触发当前画面框选标注"
+    }
+  }
+}

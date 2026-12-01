@@ -1,0 +1,86 @@
+export type CaptureMode = 'tab' | 'display';
+
+export type RecordingStatus = 'idle' | 'recording' | 'stopping';
+
+export interface ActiveRecordingState {
+  status: RecordingStatus;
+  sessionId: string | null;
+  mode: CaptureMode | null;
+  tabId: number | null;
+  windowId: number | null;
+  studioTabId: number | null;
+  startedAtMs: number | null;
+  annotationCount: number;
+  startUrl: string | null;
+}
+
+export interface BoundingBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  devicePixelRatio: number;
+}
+
+export interface SessionRecord {
+  id: string;
+  startedAtMs: number;
+  endedAtMs: number | null;
+  durationMs: number;
+  mode: CaptureMode;
+  startUrl: string;
+  startTitle: string;
+  mimeType: string;
+  videoSizeBytes: number;
+  status: 'recording' | 'completed';
+}
+
+export interface AnnotationRecord {
+  id: string;
+  sessionId: string;
+  index: number;
+  createdAtMs: number;
+  elapsedMs: number;
+  timestampLabel: string;
+  url: string;
+  pageTitle: string;
+  note: string;
+  box: BoundingBox;
+  screenshotBlob: Blob;
+  screenshotFilename: string;
+}
+
+export interface AnnotationDraftPayload {
+  elapsedMs: number;
+  url: string;
+  pageTitle: string;
+  note: string;
+  box: BoundingBox;
+  screenshotDataUrl: string;
+}
+
+export type ExtensionMessage =
+  | { type: 'PING_CONTENT' }
+  | { type: 'GET_RECORDING_STATE' }
+  | { type: 'GET_CONTENT_CONTEXT' }
+  | { type: 'START_TAB_RECORDING'; tabId: number; windowId: number; url: string; title: string }
+  | { type: 'START_DISPLAY_RECORDING_FROM_STUDIO'; sessionId: string; startedAtMs: number; url: string; title: string; studioTabId?: number }
+  | { type: 'OPEN_DISPLAY_STUDIO' }
+  | { type: 'STOP_RECORDING' }
+  | { type: 'OFFSCREEN_START_CAPTURE'; sessionId: string; streamId: string; startedAtMs: number }
+  | { type: 'OFFSCREEN_STOP_CAPTURE' }
+  | { type: 'OFFSCREEN_RECORDING_READY'; sessionId: string }
+  | { type: 'OFFSCREEN_CAPTURE_ERROR'; sessionId: string; error: string }
+  | { type: 'STUDIO_STOP_CAPTURE' }
+  | { type: 'RECORDING_FINISHED'; sessionId: string; durationMs: number; mimeType: string; videoSizeBytes: number }
+  | { type: 'CAPTURE_VISIBLE_TAB' }
+  | { type: 'CAPTURE_STREAM_FRAME' }
+  | { type: 'SAVE_ANNOTATION'; payload: AnnotationDraftPayload }
+  | { type: 'TOGGLE_ANNOTATION_OVERLAY' }
+  | { type: 'STATE_UPDATED'; state: ActiveRecordingState };
+
+export type MessageResponse<T = unknown> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };

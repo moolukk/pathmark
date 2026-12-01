@@ -132,11 +132,17 @@
       </p>
 
       <label class="option">
+        <input type="checkbox" id="includeMic" />
+        <span>开启麦克风解说（边走查边口述问题）</span>
+      </label>
+
+      <label class="option">
         <input type="checkbox" id="includeAudio" />
-        <span>尝试采集屏幕/标签页音频（如浏览器弹窗支持）</span>
+        <span>尝试采集屏幕/标签页系统音频（如浏览器弹窗支持）</span>
       </label>
 
       <div class="actions">
+        <button id="grantMicBtn" class="btn-primary" hidden>授权扩展使用麦克风</button>
         <button id="startBtn" class="btn-primary">选择共享目标并开始录制</button>
         <button id="pauseBtn" class="btn-stop" hidden>暂停录制</button>
         <button id="stopBtn" class="btn-stop" hidden>结束并打开导出台</button>

@@ -6,6 +6,7 @@ const idlePanel = document.getElementById('idlePanel') as HTMLDivElement;
 const recordingPanel = document.getElementById('recordingPanel') as HTMLDivElement;
 const startTabBtn = document.getElementById('startTabBtn') as HTMLButtonElement;
 const startDisplayBtn = document.getElementById('startDisplayBtn') as HTMLButtonElement;
+const includeMicToggle = document.getElementById('includeMicToggle') as HTMLInputElement;
 const triggerAnnotateBtn = document.getElementById('triggerAnnotateBtn') as HTMLButtonElement;
 const togglePauseBtn = document.getElementById('togglePauseBtn') as HTMLButtonElement;
 const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
@@ -94,6 +95,25 @@ async function renderHistory(): Promise<void> {
   }
 }
 
+const MIC_PREF_KEY = 'pathmark_include_mic';
+
+void chrome.storage.local.get(MIC_PREF_KEY).then((data) => {
+  includeMicToggle.checked = Boolean(data[MIC_PREF_KEY]);
+});
+
+includeMicToggle.addEventListener('change', () => {
+  void chrome.storage.local.set({ [MIC_PREF_KEY]: includeMicToggle.checked });
+});
+
+async function isMicPermissionGranted(): Promise<boolean> {
+  try {
+    const status = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+    return status.state === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 startTabBtn.addEventListener('click', async () => {
   clearError();
   startTabBtn.disabled = true;
@@ -108,12 +128,23 @@ startTabBtn.addEventListener('click', async () => {
       throw new Error('当前页面为浏览器内置页，请切换到 http:// 或 https:// 网页后再开始录制（或使用下方“录制屏幕/窗口”）。');
     }
 
+    const wantMic = includeMicToggle.checked;
+    if (wantMic && !(await isMicPermissionGranted())) {
+      await chrome.runtime.sendMessage({
+        type: 'OPEN_DISPLAY_STUDIO',
+        grantMic: true,
+      } satisfies ExtensionMessage);
+      window.close();
+      return;
+    }
+
     const res = (await chrome.runtime.sendMessage({
       type: 'START_TAB_RECORDING',
       tabId: tab.id,
       windowId: tab.windowId,
       url: tab.url || '',
       title: tab.title || '',
+      includeMic: wantMic,
     } satisfies ExtensionMessage)) as MessageResponse<ActiveRecordingState>;
 
     if (!res?.ok) {

@@ -151,6 +151,7 @@ async function startTabRecording(params: {
   windowId: number;
   url: string;
   title: string;
+  includeMic?: boolean;
 }): Promise<ActiveRecordingState> {
   const current = await getState();
   if (current.status !== 'idle') {
@@ -176,7 +177,7 @@ async function startTabRecording(params: {
     mode: 'tab',
     startUrl: params.url,
     startTitle: params.title,
-    mimeType: 'video/webm',
+    mimeType: 'video/mp4',
     videoSizeBytes: 0,
     status: 'recording',
   };
@@ -188,6 +189,7 @@ async function startTabRecording(params: {
     sessionId,
     streamId,
     startedAtMs,
+    includeMic: Boolean(params.includeMic),
   });
 
   if (!startRes.ok) {
@@ -481,6 +483,9 @@ async function saveAnnotationRecord(
     pageTitle: payload.pageTitle || senderTab?.title || '',
     note: payload.note.trim(),
     box: payload.box,
+    ...(payload.extraBoxes && payload.extraBoxes.length > 0 ? { extraBoxes: payload.extraBoxes } : {}),
+    ...(payload.blurBoxes && payload.blurBoxes.length > 0 ? { blurBoxes: payload.blurBoxes } : {}),
+    ...(payload.domContext ? { domContext: payload.domContext } : {}),
     screenshotBlob,
     screenshotFilename,
   };
@@ -547,6 +552,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
         if (activeTab?.id) params.set('returnTabId', String(activeTab.id));
         if (activeTab?.url) params.set('returnUrl', activeTab.url);
         if (activeTab?.title) params.set('returnTitle', activeTab.title);
+        if (message.grantMic) params.set('grantMic', '1');
         const studioUrl = chrome.runtime.getURL(`studio.html?${params.toString()}`);
         const tab = await chrome.tabs.create({ url: studioUrl, active: true });
         return { studioTabId: tab.id ?? null };

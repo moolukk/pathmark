@@ -26,6 +26,13 @@ export interface BoundingBox {
   devicePixelRatio: number;
 }
 
+export interface DomContextSummary {
+  selector: string;
+  tag: string;
+  text: string;
+  role?: string;
+}
+
 export interface SessionRecord {
   id: string;
   startedAtMs: number;
@@ -50,6 +57,9 @@ export interface AnnotationRecord {
   pageTitle: string;
   note: string;
   box: BoundingBox;
+  extraBoxes?: BoundingBox[];
+  blurBoxes?: BoundingBox[];
+  domContext?: DomContextSummary;
   screenshotBlob: Blob;
   screenshotFilename: string;
 }
@@ -60,6 +70,9 @@ export interface AnnotationDraftPayload {
   pageTitle: string;
   note: string;
   box: BoundingBox;
+  extraBoxes?: BoundingBox[];
+  blurBoxes?: BoundingBox[];
+  domContext?: DomContextSummary;
   screenshotDataUrl: string;
 }
 
@@ -67,14 +80,14 @@ export type ExtensionMessage =
   | { type: 'PING_CONTENT' }
   | { type: 'GET_RECORDING_STATE' }
   | { type: 'GET_CONTENT_CONTEXT' }
-  | { type: 'START_TAB_RECORDING'; tabId: number; windowId: number; url: string; title: string }
+  | { type: 'START_TAB_RECORDING'; tabId: number; windowId: number; url: string; title: string; includeMic?: boolean }
   | { type: 'START_DISPLAY_RECORDING_FROM_STUDIO'; sessionId: string; startedAtMs: number; url: string; title: string; studioTabId?: number }
-  | { type: 'OPEN_DISPLAY_STUDIO' }
+  | { type: 'OPEN_DISPLAY_STUDIO'; grantMic?: boolean }
   | { type: 'PAUSE_RECORDING' }
   | { type: 'RESUME_RECORDING' }
   | { type: 'STOP_RECORDING' }
   | { type: 'DISCARD_RECORDING' }
-  | { type: 'OFFSCREEN_START_CAPTURE'; sessionId: string; streamId: string; startedAtMs: number }
+  | { type: 'OFFSCREEN_START_CAPTURE'; sessionId: string; streamId: string; startedAtMs: number; includeMic?: boolean }
   | { type: 'OFFSCREEN_PAUSE_CAPTURE' }
   | { type: 'OFFSCREEN_RESUME_CAPTURE' }
   | { type: 'OFFSCREEN_STOP_CAPTURE' }

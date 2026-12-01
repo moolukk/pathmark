@@ -6,6 +6,7 @@ import {
   formatFileStamp,
   formatReadableDateTime,
   formatScreenshotFilename,
+  getVideoFileExtension,
   isInjectableWebUrl,
   normalizeBoxFromPoints,
 } from '../../src/shared/format';
@@ -73,6 +74,13 @@ describe('format helpers', () => {
         23_000,
       ),
     ).toBe(8000);
+  });
+
+  it('maps mime types to mp4 or webm extensions', () => {
+    expect(getVideoFileExtension('video/mp4;codecs=avc1.42E01E')).toBe('mp4');
+    expect(getVideoFileExtension('video/mp4')).toBe('mp4');
+    expect(getVideoFileExtension('video/webm;codecs=vp9')).toBe('webm');
+    expect(getVideoFileExtension(undefined)).toBe('webm');
   });
 
   it('identifies injectable http/https URLs only', () => {

@@ -1,12 +1,28 @@
 import { clamp, normalizeBoxFromPoints } from '../shared/format';
 import type { BoundingBox } from '../shared/types';
 
+export interface AnnotationOverlaySubmitResult {
+  boxes: BoundingBox[];
+  blurBoxes: BoundingBox[];
+  note: string;
+  overlayEl: HTMLElement | null;
+}
+
 export interface AnnotationOverlayOptions {
   rawDataUrl: string | null;
   annotationNumber: number;
   timestampLabel: string;
-  onSubmit: (result: { box: BoundingBox; note: string }) => Promise<void> | void;
+  onSubmit: (result: AnnotationOverlaySubmitResult) => Promise<void> | void;
   onCancel: () => void;
+}
+
+type ToolMode = 'red' | 'blur';
+type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+interface DrawnShape {
+  id: string;
+  kind: ToolMode;
+  box: BoundingBox;
 }
 
 const BACKDROP_STYLE_ATTR = 'data-pathmark-top-layer-style';
@@ -25,28 +41,39 @@ function ensureDialogBackdropStyle(): void {
   (document.head || document.documentElement).appendChild(style);
 }
 
-type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
-
 export class AnnotatorOverlay {
   private dialog: HTMLDialogElement | null = null;
-  private boxEl: HTMLDivElement | null = null;
-  private badgeEl: HTMLSpanElement | null = null;
+  private shapesLayerEl: HTMLDivElement | null = null;
+  private draftBoxEl: HTMLDivElement | null = null;
   private popoverEl: HTMLDivElement | null = null;
   private popoverHeaderEl: HTMLDivElement | null = null;
   private textareaEl: HTMLTextAreaElement | null = null;
   private errorEl: HTMLDivElement | null = null;
   private submitBtn: HTMLButtonElement | null = null;
+  private redModeBtn: HTMLButtonElement | null = null;
+  private blurModeBtn: HTMLButtonElement | null = null;
+  private undoBtn: HTMLButtonElement | null = null;
 
-  private activeBox: BoundingBox | null = null;
+  private toolMode: ToolMode = 'red';
+  private shapes: DrawnShape[] = [];
+  private shapeSeq = 0;
+
   private drawing = false;
-  private movingBox = false;
-  private resizingCorner: ResizeCorner | null = null;
+  private activeTransform:
+    | {
+        shapeId: string;
+        type: 'move' | 'resize';
+        corner?: ResizeCorner;
+        startX: number;
+        startY: number;
+        originBox: BoundingBox;
+      }
+    | null = null;
   private draggingPopover = false;
   private popoverManuallyMoved = false;
 
-  private startX = 0;
-  private startY = 0;
-  private originBox: BoundingBox | null = null;
+  private drawStartX = 0;
+  private drawStartY = 0;
   private popoverDragOffsetX = 0;
   private popoverDragOffsetY = 0;
 
@@ -106,11 +133,11 @@ export class AnnotatorOverlay {
           top: 16px;
           left: 50%;
           transform: translateX(-50%);
-          pointer-events: none;
+          pointer-events: auto;
           display: inline-flex;
           align-items: center;
-          gap: 10px;
-          padding: 7px 14px 7px 10px;
+          gap: 8px;
+          padding: 6px 12px 6px 9px;
           border-radius: 999px;
           background: rgba(255, 255, 255, 0.38);
           backdrop-filter: blur(14px) saturate(165%);
@@ -121,7 +148,8 @@ export class AnnotatorOverlay {
           font-size: 12px;
           font-weight: 500;
           box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
-          z-index: 3;
+          z-index: 5;
+          cursor: default;
         }
         .hint-tag {
           padding: 3px 9px;
@@ -132,18 +160,84 @@ export class AnnotatorOverlay {
           font-weight: 700;
           font-size: 11px;
         }
+        .mode-group {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px;
+          border-radius: 999px;
+          background: rgba(15, 23, 42, 0.07);
+        }
+        .mode-btn {
+          border: none;
+          border-radius: 999px;
+          padding: 3px 10px;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+          background: transparent;
+          color: #334155;
+          transition: background 0.12s ease, color 0.12s ease;
+        }
+        .mode-btn.active {
+          background: rgba(255, 255, 255, 0.86);
+          color: #0f172a;
+          box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+        }
+        .undo-btn {
+          border: 1px solid rgba(15, 23, 42, 0.12);
+          border-radius: 999px;
+          padding: 3px 9px;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+          background: rgba(255, 255, 255, 0.5);
+          color: #334155;
+        }
+        .undo-btn:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
+        }
+        .hint-copy {
+          font-size: 11px;
+          color: #334155;
+          padding-left: 2px;
+        }
+        .shapes-layer {
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          z-index: 2;
+        }
         .selection-box {
           position: fixed;
-          display: none;
-          pointer-events: none;
+          pointer-events: auto;
+          cursor: move;
           border: 3px solid #ef4444;
           background: rgba(239, 68, 68, 0.07);
           box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 8px 24px rgba(15, 23, 42, 0.2);
-          z-index: 2;
         }
-        .selection-box.interactive {
-          pointer-events: auto;
-          cursor: move;
+        .selection-box.blur-box {
+          border: 2px dashed rgba(71, 85, 105, 0.75);
+          background: rgba(241, 245, 249, 0.26);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+        }
+        .draft-box {
+          position: fixed;
+          display: none;
+          pointer-events: none;
+          z-index: 3;
+          border: 3px solid #ef4444;
+          background: rgba(239, 68, 68, 0.07);
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+        }
+        .draft-box.blur-box {
+          border: 2px dashed rgba(71, 85, 105, 0.75);
+          background: rgba(241, 245, 249, 0.26);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
         }
         .box-badge {
           position: absolute;
@@ -160,6 +254,32 @@ export class AnnotatorOverlay {
           pointer-events: none;
           box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
         }
+        .blur-box .box-badge {
+          background: rgba(15, 23, 42, 0.78);
+          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+          font-size: 11px;
+        }
+        .box-remove {
+          position: absolute;
+          top: -11px;
+          right: -11px;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          border: 1.5px solid #ffffff;
+          background: rgba(15, 23, 42, 0.85);
+          color: #ffffff;
+          font-size: 12px;
+          line-height: 16px;
+          text-align: center;
+          padding: 0;
+          cursor: pointer;
+          opacity: 0;
+          transition: opacity 0.12s ease;
+        }
+        .selection-box:hover .box-remove {
+          opacity: 1;
+        }
         .handle {
           position: absolute;
           width: 10px;
@@ -168,10 +288,9 @@ export class AnnotatorOverlay {
           background: #ffffff;
           border: 2px solid #ef4444;
           box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
-          display: none;
         }
-        .selection-box.interactive .handle {
-          display: block;
+        .blur-box .handle {
+          border-color: #475569;
         }
         .handle-nw { top: -6px; left: -6px; cursor: nwse-resize; }
         .handle-ne { top: -6px; right: -6px; cursor: nesw-resize; }
@@ -272,7 +391,7 @@ export class AnnotatorOverlay {
           display: flex;
           gap: 6px;
         }
-        button {
+        .action-btn {
           border: none;
           border-radius: 999px;
           padding: 6px 13px;
@@ -281,7 +400,7 @@ export class AnnotatorOverlay {
           cursor: pointer;
           transition: transform 0.1s ease, background 0.15s ease, box-shadow 0.15s ease;
         }
-        button:active { transform: scale(0.97); }
+        .action-btn:active { transform: scale(0.97); }
         .btn-cancel {
           background: rgba(255, 255, 255, 0.48);
           color: #1e293b;
@@ -313,15 +432,15 @@ export class AnnotatorOverlay {
         <div class="dim-veil"></div>
         <div class="hint-bar">
           <span class="hint-tag">#${this.options.annotationNumber} · ${this.options.timestampLabel}</span>
-          <span>拖拽画红框 · 可拖动红框/弹窗微调 · Esc 取消</span>
+          <div class="mode-group">
+            <button type="button" class="mode-btn active" data-mode="red">红框</button>
+            <button type="button" class="mode-btn" data-mode="blur">打码</button>
+          </div>
+          <button type="button" class="undo-btn" disabled>撤销</button>
+          <span class="hint-copy">支持同帧多框与拖动微调 · Esc 取消</span>
         </div>
-        <div class="selection-box">
-          <span class="box-badge">#${this.options.annotationNumber}</span>
-          <span class="handle handle-nw" data-corner="nw"></span>
-          <span class="handle handle-ne" data-corner="ne"></span>
-          <span class="handle handle-sw" data-corner="sw"></span>
-          <span class="handle handle-se" data-corner="se"></span>
-        </div>
+        <div class="shapes-layer"></div>
+        <div class="draft-box"></div>
         <div class="popover">
           <div class="popover-header" title="按住拖动备注弹窗">
             <span class="popover-title">
@@ -333,10 +452,10 @@ export class AnnotatorOverlay {
           <textarea placeholder="描述当前卡点、问题或期望改动…"></textarea>
           <div class="error-text"></div>
           <div class="popover-footer">
-            <span class="shortcut-tip">可拖动红框或弹窗</span>
+            <span class="shortcut-tip">可继续画多框或打码</span>
             <div class="btn-group">
-              <button type="button" class="btn-cancel">取消 (Esc)</button>
-              <button type="button" class="btn-submit">确认保存</button>
+              <button type="button" class="action-btn btn-cancel">取消 (Esc)</button>
+              <button type="button" class="action-btn btn-submit">确认保存</button>
             </div>
           </div>
         </div>
@@ -345,13 +464,17 @@ export class AnnotatorOverlay {
 
     this.dialog = dialog;
     const backdrop = shadow.querySelector('.backdrop') as HTMLDivElement;
-    this.boxEl = shadow.querySelector('.selection-box') as HTMLDivElement;
-    this.badgeEl = shadow.querySelector('.box-badge') as HTMLSpanElement;
+    const hintBar = shadow.querySelector('.hint-bar') as HTMLDivElement;
+    this.shapesLayerEl = shadow.querySelector('.shapes-layer') as HTMLDivElement;
+    this.draftBoxEl = shadow.querySelector('.draft-box') as HTMLDivElement;
     this.popoverEl = shadow.querySelector('.popover') as HTMLDivElement;
     this.popoverHeaderEl = shadow.querySelector('.popover-header') as HTMLDivElement;
     this.textareaEl = shadow.querySelector('textarea') as HTMLTextAreaElement;
     this.errorEl = shadow.querySelector('.error-text') as HTMLDivElement;
     this.submitBtn = shadow.querySelector('.btn-submit') as HTMLButtonElement;
+    this.redModeBtn = shadow.querySelector('[data-mode="red"]') as HTMLButtonElement;
+    this.blurModeBtn = shadow.querySelector('[data-mode="blur"]') as HTMLButtonElement;
+    this.undoBtn = shadow.querySelector('.undo-btn') as HTMLButtonElement;
     const cancelBtn = shadow.querySelector('.btn-cancel') as HTMLButtonElement;
 
     dialog.addEventListener('focusin', (e) => e.stopPropagation());
@@ -361,108 +484,198 @@ export class AnnotatorOverlay {
       this.cancel();
     });
 
-    this.bindEvents(backdrop, cancelBtn);
+    this.bindEvents(backdrop, hintBar, cancelBtn);
     document.documentElement.appendChild(dialog);
     if (typeof dialog.showModal === 'function') {
       dialog.showModal();
     }
   }
 
-  private bindEvents(backdrop: HTMLDivElement, cancelBtn: HTMLButtonElement): void {
-    // 1. Dragging / resizing the red selection box
-    this.boxEl?.addEventListener('pointerdown', (e: PointerEvent) => {
-      if (e.button !== 0 || !this.activeBox || !this.boxEl) return;
-      e.stopPropagation();
+  private setToolMode(mode: ToolMode): void {
+    this.toolMode = mode;
+    this.redModeBtn?.classList.toggle('active', mode === 'red');
+    this.blurModeBtn?.classList.toggle('active', mode === 'blur');
+  }
 
-      const target = e.target as HTMLElement | null;
-      const corner = target?.dataset?.corner as ResizeCorner | undefined;
-      this.startX = e.clientX;
-      this.startY = e.clientY;
-      this.originBox = { ...this.activeBox };
+  private renderShapes(): void {
+    if (!this.shapesLayerEl) return;
+    this.shapesLayerEl.innerHTML = '';
 
-      if (corner) {
-        this.resizingCorner = corner;
+    const redShapes = this.shapes.filter((s) => s.kind === 'red');
+    const multiRed = redShapes.length > 1;
+    let redIdx = 0;
+
+    for (const shape of this.shapes) {
+      const el = document.createElement('div');
+      el.className = shape.kind === 'blur' ? 'selection-box blur-box' : 'selection-box';
+      el.dataset.shapeId = shape.id;
+      el.style.left = `${shape.box.x}px`;
+      el.style.top = `${shape.box.y}px`;
+      el.style.width = `${shape.box.width}px`;
+      el.style.height = `${shape.box.height}px`;
+
+      const badge = document.createElement('span');
+      badge.className = 'box-badge';
+      if (shape.kind === 'red') {
+        redIdx++;
+        badge.textContent = multiRed
+          ? `#${this.options.annotationNumber}.${redIdx}`
+          : `#${this.options.annotationNumber}`;
       } else {
-        this.movingBox = true;
+        badge.textContent = '打码';
       }
-      this.boxEl.setPointerCapture(e.pointerId);
+      badge.style.top = shape.box.y < 30 ? '4px' : '-26px';
+      badge.style.left = shape.box.y < 30 ? '4px' : '-3px';
+      el.appendChild(badge);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'box-remove';
+      removeBtn.textContent = '×';
+      removeBtn.title = '移除此框';
+      removeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      removeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.shapes = this.shapes.filter((s) => s.id !== shape.id);
+        this.renderShapes();
+        if (this.shapes.length === 0 && this.popoverEl) {
+          this.popoverEl.style.display = 'none';
+        }
+      });
+      el.appendChild(removeBtn);
+
+      for (const corner of ['nw', 'ne', 'sw', 'se'] as ResizeCorner[]) {
+        const handle = document.createElement('span');
+        handle.className = `handle handle-${corner}`;
+        handle.dataset.corner = corner;
+        el.appendChild(handle);
+      }
+
+      el.addEventListener('pointerdown', (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.classList.contains('box-remove')) return;
+        e.stopPropagation();
+
+        const corner = target?.dataset?.corner as ResizeCorner | undefined;
+        this.activeTransform = {
+          shapeId: shape.id,
+          type: corner ? 'resize' : 'move',
+          corner,
+          startX: e.clientX,
+          startY: e.clientY,
+          originBox: { ...shape.box },
+        };
+        el.setPointerCapture(e.pointerId);
+      });
+
+      el.addEventListener('pointermove', (e: PointerEvent) => {
+        if (!this.activeTransform || this.activeTransform.shapeId !== shape.id) return;
+        e.stopPropagation();
+
+        const dx = e.clientX - this.activeTransform.startX;
+        const dy = e.clientY - this.activeTransform.startY;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const dpr = window.devicePixelRatio || 1;
+        const orig = this.activeTransform.originBox;
+
+        if (this.activeTransform.type === 'move') {
+          shape.box = {
+            ...orig,
+            x: clamp(Math.round(orig.x + dx), 0, Math.max(0, vw - orig.width)),
+            y: clamp(Math.round(orig.y + dy), 0, Math.max(0, vh - orig.height)),
+            viewportWidth: vw,
+            viewportHeight: vh,
+            devicePixelRatio: dpr,
+          };
+        } else if (this.activeTransform.corner) {
+          const right = orig.x + orig.width;
+          const bottom = orig.y + orig.height;
+          const minSize = 12;
+          let x1 = orig.x;
+          let y1 = orig.y;
+          let x2 = right;
+          let y2 = bottom;
+
+          if (this.activeTransform.corner.includes('w')) {
+            x1 = clamp(Math.round(orig.x + dx), 0, right - minSize);
+          }
+          if (this.activeTransform.corner.includes('e')) {
+            x2 = clamp(Math.round(right + dx), orig.x + minSize, vw);
+          }
+          if (this.activeTransform.corner.includes('n')) {
+            y1 = clamp(Math.round(orig.y + dy), 0, bottom - minSize);
+          }
+          if (this.activeTransform.corner.includes('s')) {
+            y2 = clamp(Math.round(bottom + dy), orig.y + minSize, vh);
+          }
+
+          shape.box = {
+            x: x1,
+            y: y1,
+            width: x2 - x1,
+            height: y2 - y1,
+            viewportWidth: vw,
+            viewportHeight: vh,
+            devicePixelRatio: dpr,
+          };
+        }
+
+        el.style.left = `${shape.box.x}px`;
+        el.style.top = `${shape.box.y}px`;
+        el.style.width = `${shape.box.width}px`;
+        el.style.height = `${shape.box.height}px`;
+        badge.style.top = shape.box.y < 30 ? '4px' : '-26px';
+        badge.style.left = shape.box.y < 30 ? '4px' : '-3px';
+
+        if (!this.popoverManuallyMoved && shape === this.shapes[this.shapes.length - 1]) {
+          this.positionPopoverNearBox(shape.box);
+        }
+      });
+
+      const endTransform = (e: PointerEvent) => {
+        if (!this.activeTransform || this.activeTransform.shapeId !== shape.id) return;
+        e.stopPropagation();
+        this.activeTransform = null;
+      };
+      el.addEventListener('pointerup', endTransform);
+      el.addEventListener('pointercancel', endTransform);
+
+      this.shapesLayerEl.appendChild(el);
+    }
+
+    if (this.undoBtn) {
+      this.undoBtn.disabled = this.shapes.length === 0;
+    }
+  }
+
+  private bindEvents(
+    backdrop: HTMLDivElement,
+    hintBar: HTMLDivElement,
+    cancelBtn: HTMLButtonElement,
+  ): void {
+    this.redModeBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setToolMode('red');
     });
 
-    this.boxEl?.addEventListener('pointermove', (e: PointerEvent) => {
-      if ((!this.movingBox && !this.resizingCorner) || !this.originBox) return;
+    this.blurModeBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.setToolMode('blur');
+    });
 
-      const dx = e.clientX - this.startX;
-      const dy = e.clientY - this.startY;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const dpr = window.devicePixelRatio || 1;
-
-      if (this.movingBox) {
-        const nextX = clamp(Math.round(this.originBox.x + dx), 0, Math.max(0, vw - this.originBox.width));
-        const nextY = clamp(Math.round(this.originBox.y + dy), 0, Math.max(0, vh - this.originBox.height));
-        this.activeBox = {
-          ...this.originBox,
-          x: nextX,
-          y: nextY,
-          viewportWidth: vw,
-          viewportHeight: vh,
-          devicePixelRatio: dpr,
-        };
-      } else if (this.resizingCorner) {
-        const orig = this.originBox;
-        const right = orig.x + orig.width;
-        const bottom = orig.y + orig.height;
-        const minSize = 12;
-
-        let x1 = orig.x;
-        let y1 = orig.y;
-        let x2 = right;
-        let y2 = bottom;
-
-        if (this.resizingCorner.includes('w')) {
-          x1 = clamp(Math.round(orig.x + dx), 0, right - minSize);
-        }
-        if (this.resizingCorner.includes('e')) {
-          x2 = clamp(Math.round(right + dx), orig.x + minSize, vw);
-        }
-        if (this.resizingCorner.includes('n')) {
-          y1 = clamp(Math.round(orig.y + dy), 0, bottom - minSize);
-        }
-        if (this.resizingCorner.includes('s')) {
-          y2 = clamp(Math.round(bottom + dy), orig.y + minSize, vh);
-        }
-
-        this.activeBox = {
-          x: x1,
-          y: y1,
-          width: x2 - x1,
-          height: y2 - y1,
-          viewportWidth: vw,
-          viewportHeight: vh,
-          devicePixelRatio: dpr,
-        };
-      }
-
-      if (this.activeBox) {
-        this.renderBox(this.activeBox, true);
-        if (!this.popoverManuallyMoved) {
-          this.positionPopoverNearBox(this.activeBox);
-        }
+    this.undoBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.shapes.length === 0) return;
+      this.shapes.pop();
+      this.renderShapes();
+      if (this.shapes.length === 0 && this.popoverEl) {
+        this.popoverEl.style.display = 'none';
       }
     });
 
-    const endBoxTransform = (e: PointerEvent) => {
-      if (!this.movingBox && !this.resizingCorner) return;
-      e.stopPropagation();
-      this.movingBox = false;
-      this.resizingCorner = null;
-      this.originBox = null;
-    };
-    this.boxEl?.addEventListener('pointerup', endBoxTransform);
-    this.boxEl?.addEventListener('pointercancel', endBoxTransform);
-
-    // 2. Dragging the note popover by its header
+    // Dragging the note popover by its header
     this.popoverHeaderEl?.addEventListener('pointerdown', (e: PointerEvent) => {
       if (e.button !== 0 || !this.popoverEl || !this.popoverHeaderEl) return;
       e.stopPropagation();
@@ -490,64 +703,62 @@ export class AnnotatorOverlay {
     this.popoverHeaderEl?.addEventListener('pointerup', endPopoverDrag);
     this.popoverHeaderEl?.addEventListener('pointercancel', endPopoverDrag);
 
-    // 3. Drawing a new red rectangle on the backdrop
+    // Drawing a new red/blur rectangle on empty backdrop
     backdrop.addEventListener('pointerdown', (e: PointerEvent) => {
       if (e.button !== 0) return;
       const path = e.composedPath();
       if (
         (this.popoverEl && path.includes(this.popoverEl)) ||
-        (this.boxEl && path.includes(this.boxEl))
+        path.includes(hintBar) ||
+        (this.shapesLayerEl && path.includes(this.shapesLayerEl))
       ) {
         return;
       }
 
       this.drawing = true;
-      this.popoverManuallyMoved = false;
-      this.startX = e.clientX;
-      this.startY = e.clientY;
-      this.activeBox = null;
-
-      if (this.popoverEl) {
-        this.popoverEl.style.display = 'none';
-      }
+      this.drawStartX = e.clientX;
+      this.drawStartY = e.clientY;
       if (this.errorEl) {
         this.errorEl.textContent = '';
       }
-      this.renderBox(
-        {
-          x: e.clientX,
-          y: e.clientY,
-          width: 0,
-          height: 0,
-          viewportWidth: window.innerWidth,
-          viewportHeight: window.innerHeight,
-          devicePixelRatio: window.devicePixelRatio || 1,
-        },
-        false,
-      );
+      if (this.draftBoxEl) {
+        this.draftBoxEl.className = this.toolMode === 'blur' ? 'draft-box blur-box' : 'draft-box';
+        this.draftBoxEl.style.display = 'block';
+        this.draftBoxEl.style.left = `${e.clientX}px`;
+        this.draftBoxEl.style.top = `${e.clientY}px`;
+        this.draftBoxEl.style.width = '0px';
+        this.draftBoxEl.style.height = '0px';
+      }
       backdrop.setPointerCapture(e.pointerId);
     });
 
     backdrop.addEventListener('pointermove', (e: PointerEvent) => {
-      if (!this.drawing) return;
+      if (!this.drawing || !this.draftBoxEl) return;
       const box = normalizeBoxFromPoints(
-        this.startX,
-        this.startY,
+        this.drawStartX,
+        this.drawStartY,
         e.clientX,
         e.clientY,
         window.innerWidth,
         window.innerHeight,
         window.devicePixelRatio || 1,
       );
-      this.renderBox(box, false);
+      this.draftBoxEl.style.left = `${box.x}px`;
+      this.draftBoxEl.style.top = `${box.y}px`;
+      this.draftBoxEl.style.width = `${box.width}px`;
+      this.draftBoxEl.style.height = `${box.height}px`;
     });
 
     const finishDrag = (e: PointerEvent) => {
       if (!this.drawing) return;
       this.drawing = false;
+      if (this.draftBoxEl) {
+        this.draftBoxEl.style.display = 'none';
+      }
+
       const box = normalizeBoxFromPoints(
-        this.startX,
-        this.startY,
+        this.drawStartX,
+        this.drawStartY,
         e.clientX,
         e.clientY,
         window.innerWidth,
@@ -556,16 +767,22 @@ export class AnnotatorOverlay {
       );
 
       if (box.width < 8 || box.height < 8) {
-        if (this.boxEl) {
-          this.boxEl.style.display = 'none';
-          this.boxEl.classList.remove('interactive');
-        }
         return;
       }
 
-      this.activeBox = box;
-      this.renderBox(box, true);
-      this.openPopover(box);
+      this.shapes.push({
+        id: `shape-${++this.shapeSeq}`,
+        kind: this.toolMode,
+        box,
+      });
+      this.renderShapes();
+
+      const popoverWasHidden = !this.popoverEl || this.popoverEl.style.display === 'none' || !this.popoverEl.style.display;
+      if (popoverWasHidden) {
+        this.openPopover(box);
+      } else if (!this.popoverManuallyMoved) {
+        this.positionPopoverNearBox(box);
+      }
     };
 
     backdrop.addEventListener('pointerup', finishDrag);
@@ -598,19 +815,6 @@ export class AnnotatorOverlay {
       }
     };
     window.addEventListener('keydown', this.escListener, { capture: true });
-  }
-
-  private renderBox(box: BoundingBox, interactive: boolean): void {
-    if (!this.boxEl || !this.badgeEl) return;
-    this.boxEl.style.display = 'block';
-    this.boxEl.classList.toggle('interactive', interactive);
-    this.boxEl.style.left = `${box.x}px`;
-    this.boxEl.style.top = `${box.y}px`;
-    this.boxEl.style.width = `${box.width}px`;
-    this.boxEl.style.height = `${box.height}px`;
-
-    this.badgeEl.style.top = box.y < 30 ? '4px' : '-26px';
-    this.badgeEl.style.left = box.y < 30 ? '4px' : '-3px';
   }
 
   private positionPopoverNearBox(box: BoundingBox): void {
@@ -646,7 +850,7 @@ export class AnnotatorOverlay {
   }
 
   private async submit(): Promise<void> {
-    if (this.submitting || !this.activeBox || !this.textareaEl) return;
+    if (this.submitting || this.shapes.length === 0 || !this.textareaEl) return;
     const note = this.textareaEl.value.trim();
     if (!note) {
       if (this.errorEl) {
@@ -656,6 +860,9 @@ export class AnnotatorOverlay {
       return;
     }
 
+    const redBoxes = this.shapes.filter((s) => s.kind === 'red').map((s) => s.box);
+    const blurBoxes = this.shapes.filter((s) => s.kind === 'blur').map((s) => s.box);
+
     this.submitting = true;
     if (this.submitBtn) {
       this.submitBtn.disabled = true;
@@ -664,8 +871,10 @@ export class AnnotatorOverlay {
 
     try {
       await this.options.onSubmit({
-        box: this.activeBox,
+        boxes: redBoxes,
+        blurBoxes,
         note,
+        overlayEl: this.dialog,
       });
     } catch (err) {
       this.submitting = false;
@@ -697,12 +906,15 @@ export class AnnotatorOverlay {
       this.dialog.remove();
     }
     this.dialog = null;
-    this.boxEl = null;
-    this.badgeEl = null;
+    this.shapesLayerEl = null;
+    this.draftBoxEl = null;
     this.popoverEl = null;
     this.popoverHeaderEl = null;
     this.textareaEl = null;
     this.errorEl = null;
     this.submitBtn = null;
+    this.redModeBtn = null;
+    this.blurModeBtn = null;
+    this.undoBtn = null;
   }
 }

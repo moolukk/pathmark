@@ -7,7 +7,9 @@ import type {
 } from '../shared/types';
 import { AnnotatorOverlay } from './annotator';
 import { composeAnnotatedScreenshot } from './compositor';
+import { inspectDomContextForBox } from './dom-inspector';
 import { RecordingHud } from './hud';
+import { ClickRippleLayer } from './ripple';
 
 declare global {
   interface Window {
@@ -32,6 +34,8 @@ function initPathMarkContent(): void {
   let myTabId: number | null = null;
   let activeOverlay: AnnotatorOverlay | null = null;
   let enteringOverlay = false;
+
+  const rippleLayer = new ClickRippleLayer();
 
   const hud = new RecordingHud({
     onAnnotate: () => {
@@ -64,10 +68,13 @@ function initPathMarkContent(): void {
     currentState = state;
     if (isActiveForThisTab(state)) {
       hud.mount(state);
+      rippleLayer.mount();
+      rippleLayer.setEnabled(state.status === 'recording' && !activeOverlay);
     } else {
       activeOverlay?.unmount();
       activeOverlay = null;
       hud.unmount();
+      rippleLayer.unmount();
     }
   }
 
@@ -88,6 +95,8 @@ function initPathMarkContent(): void {
     if (!isActiveForThisTab(currentState) || !currentState?.startedAtMs) return;
 
     enteringOverlay = true;
+    rippleLayer.setEnabled(false);
+
     const capturedElapsedMs = computeActiveElapsedMs(currentState);
     const capturedUrl = window.location.href;
     const capturedTitle = document.title;
@@ -119,9 +128,20 @@ function initPathMarkContent(): void {
         rawDataUrl,
         annotationNumber: nextNumber,
         timestampLabel,
-        onSubmit: async ({ box, note }) => {
-          const baseImage = rawDataUrl ?? (await createFallbackImage(box));
-          const annotatedDataUrl = await composeAnnotatedScreenshot(baseImage, box, nextNumber);
+        onSubmit: async ({ boxes, blurBoxes, note, overlayEl }) => {
+          const primaryBox = boxes[0] ?? blurBoxes[0];
+          const extraBoxes = boxes.length > 1 ? boxes.slice(1) : undefined;
+          const domContext = primaryBox
+            ? inspectDomContextForBox(primaryBox, overlayEl)
+            : undefined;
+
+          const baseImage = rawDataUrl ?? (await createFallbackImage(primaryBox));
+          const annotatedDataUrl = await composeAnnotatedScreenshot(
+            baseImage,
+            boxes,
+            nextNumber,
+            blurBoxes,
+          );
 
           const saveRes = (await chrome.runtime.sendMessage({
             type: 'SAVE_ANNOTATION',
@@ -130,7 +150,10 @@ function initPathMarkContent(): void {
               url: capturedUrl,
               pageTitle: capturedTitle,
               note,
-              box,
+              box: primaryBox,
+              ...(extraBoxes ? { extraBoxes } : {}),
+              ...(blurBoxes.length > 0 ? { blurBoxes } : {}),
+              ...(domContext ? { domContext } : {}),
               screenshotDataUrl: annotatedDataUrl,
             },
           } satisfies ExtensionMessage)) as MessageResponse<{ index: number; timestampLabel: string }> | undefined;
@@ -144,10 +167,12 @@ function initPathMarkContent(): void {
           hud.setHiddenForCapture(false);
           hud.updateCount(saveRes.data.index);
           hud.showToast(`已记录 #${saveRes.data.index} · ${saveRes.data.timestampLabel}`);
+          rippleLayer.setEnabled(currentState?.status === 'recording');
         },
         onCancel: () => {
           activeOverlay = null;
           hud.setHiddenForCapture(false);
+          rippleLayer.setEnabled(currentState?.status === 'recording');
         },
       });
 

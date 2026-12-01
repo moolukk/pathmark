@@ -132,3 +132,10 @@ export function isInjectableWebUrl(url: string | undefined): boolean {
   if (!url) return false;
   return url.startsWith('http://') || url.startsWith('https://');
 }
+
+export function getVideoFileExtension(mimeType: string | undefined): 'mp4' | 'webm' {
+  if (mimeType && mimeType.toLowerCase().includes('mp4')) {
+    return 'mp4';
+  }
+  return 'webm';
+}

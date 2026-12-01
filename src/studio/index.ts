@@ -1,10 +1,12 @@
 import { RecordingEngine } from '../recorder/engine';
 import type { ExtensionMessage, MessageResponse } from '../shared/types';
 
+const grantMicBtn = document.getElementById('grantMicBtn') as HTMLButtonElement;
 const startBtn = document.getElementById('startBtn') as HTMLButtonElement;
 const pauseBtn = document.getElementById('pauseBtn') as HTMLButtonElement;
 const stopBtn = document.getElementById('stopBtn') as HTMLButtonElement;
 const discardBtn = document.getElementById('discardBtn') as HTMLButtonElement;
+const includeMic = document.getElementById('includeMic') as HTMLInputElement;
 const includeAudio = document.getElementById('includeAudio') as HTMLInputElement;
 const statusText = document.getElementById('statusText') as HTMLDivElement;
 
@@ -13,10 +15,47 @@ const returnTabIdRaw = params.get('returnTabId');
 const returnTabId = returnTabIdRaw ? Number(returnTabIdRaw) : null;
 const returnUrl = params.get('returnUrl') || 'about:blank';
 const returnTitle = params.get('returnTitle') || '';
+const grantMicMode = params.get('grantMic') === '1';
 
 let engine: RecordingEngine | null = null;
+let micStream: MediaStream | null = null;
+let audioMixContext: AudioContext | null = null;
 let finalizing = false;
 let isPaused = false;
+
+if (grantMicMode) {
+  startBtn.hidden = true;
+  grantMicBtn.hidden = false;
+  includeMic.checked = true;
+  setStatus('首次开启“当前标签页 + 麦克风”需在此授权一次麦克风权限，授权后将自动返回原页面。');
+}
+
+grantMicBtn.addEventListener('click', async () => {
+  grantMicBtn.disabled = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    for (const t of s.getTracks()) t.stop();
+    setStatus('麦克风权限已授权！可返回原页面点击扩展图标开录。', 'recording');
+    if (returnTabId && Number.isFinite(returnTabId)) {
+      await chrome.tabs.update(returnTabId, { active: true }).catch(() => {});
+      window.close();
+    }
+  } catch (err) {
+    grantMicBtn.disabled = false;
+    setStatus(`授权未通过：${err instanceof Error ? err.message : String(err)}`, 'error');
+  }
+});
+
+function cleanupAudioResources(): void {
+  if (micStream) {
+    for (const t of micStream.getTracks()) t.stop();
+    micStream = null;
+  }
+  if (audioMixContext) {
+    void audioMixContext.close().catch(() => {});
+    audioMixContext = null;
+  }
+}
 
 function syncPauseUi(paused: boolean): void {
   isPaused = paused;
@@ -42,6 +81,7 @@ async function finishRecording(): Promise<void> {
   try {
     const result = await engine.stop();
     engine = null;
+    cleanupAudioResources();
     await chrome.runtime.sendMessage({
       type: 'RECORDING_FINISHED',
       sessionId: result.sessionId,
@@ -61,19 +101,48 @@ startBtn.addEventListener('click', async () => {
   setStatus('请在浏览器选择器中选定屏幕、窗口或标签页…');
 
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({
+    const displayStream = await navigator.mediaDevices.getDisplayMedia({
       video: {
         frameRate: { ideal: 30, max: 60 },
       },
       audio: includeAudio.checked,
     });
 
+    let finalStream: MediaStream = displayStream;
+
+    if (includeMic.checked) {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+          video: false,
+        });
+        const displayAudioTracks = displayStream.getAudioTracks();
+        if (displayAudioTracks.length > 0) {
+          audioMixContext = new AudioContext();
+          const dest = audioMixContext.createMediaStreamDestination();
+          audioMixContext.createMediaStreamSource(displayStream).connect(dest);
+          audioMixContext.createMediaStreamSource(micStream).connect(dest);
+          finalStream = new MediaStream([
+            ...displayStream.getVideoTracks(),
+            ...dest.stream.getAudioTracks(),
+          ]);
+        } else {
+          finalStream = new MediaStream([
+            ...displayStream.getVideoTracks(),
+            ...micStream.getAudioTracks(),
+          ]);
+        }
+      } catch (micErr) {
+        console.warn('[PathMark] Mic unavailable in studio, continuing without mic:', micErr);
+      }
+    }
+
     const sessionId = crypto.randomUUID();
     const startedAtMs = Date.now();
 
     engine = new RecordingEngine({
       sessionId,
-      stream,
+      stream: finalStream,
       startedAtMs,
       onExternalStop: () => {
         void finishRecording();
@@ -129,8 +198,14 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
     const active = engine;
     engine = null;
     Promise.resolve(active ? active.stop() : null)
-      .then(() => sendResponse({ ok: true, data: null }))
-      .catch(() => sendResponse({ ok: true, data: null }));
+      .then(() => {
+        cleanupAudioResources();
+        sendResponse({ ok: true, data: null });
+      })
+      .catch(() => {
+        cleanupAudioResources();
+        sendResponse({ ok: true, data: null });
+      });
     return true;
   }
 

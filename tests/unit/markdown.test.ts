@@ -66,6 +66,34 @@ describe('generateWalkthroughMarkdown', () => {
           viewportHeight: 800,
           devicePixelRatio: 2,
         },
+        extraBoxes: [
+          {
+            x: 320,
+            y: 80,
+            width: 120,
+            height: 40,
+            viewportWidth: 1200,
+            viewportHeight: 800,
+            devicePixelRatio: 2,
+          },
+        ],
+        blurBoxes: [
+          {
+            x: 10,
+            y: 10,
+            width: 80,
+            height: 20,
+            viewportWidth: 1200,
+            viewportHeight: 800,
+            devicePixelRatio: 2,
+          },
+        ],
+        domContext: {
+          selector: '#skip-btn',
+          tag: 'button',
+          text: '跳过',
+          role: 'button',
+        },
         screenshotBlob: new Blob(['png'], { type: 'image/png' }),
         screenshotFilename: '01-00m10s.png',
       },
@@ -78,6 +106,8 @@ describe('generateWalkthroughMarkdown', () => {
     expect(firstPos).toBeGreaterThan(-1);
     expect(secondPos).toBeGreaterThan(firstPos);
     expect(md).toContain('1. `[00:10]` **https://app.example.com/onboarding** — #1 缺少跳过引导按钮');
+    expect(md).toContain('同帧共 2 个红框，含 1 处打码');
+    expect(md).toContain('**目标元素**: `<button>` `#skip-btn` [role/type=button] · 文案 "跳过"');
     expect(md).toContain('> 支付按钮被底部悬浮栏遮挡\n> 需要增加底部 padding');
     expect(md).toContain('![#2 [00:42]](./screenshots/02-00m42s.png)');
     expect(md).toContain('`x=200, y=600, w=300, h=60`');

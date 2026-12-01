@@ -12,6 +12,7 @@ import {
   formatElapsedTime,
   formatFileStamp,
   formatReadableDateTime,
+  getVideoFileExtension,
 } from '../shared/format';
 import { generateWalkthroughMarkdown } from '../shared/markdown';
 import type { AnnotationRecord, SessionRecord } from '../shared/types';
@@ -151,6 +152,34 @@ function renderTimeline(): void {
 
     left.append(idxBadge, timeBtn);
 
+    const actions = document.createElement('div');
+    actions.className = 'ann-actions';
+
+    const copyShotBtn = document.createElement('button');
+    copyShotBtn.type = 'button';
+    copyShotBtn.className = 'ann-action copy-shot-btn';
+    copyShotBtn.textContent = '复制截图';
+    copyShotBtn.title = '复制高清红框 PNG 到剪贴板（Cmd+V 直接粘贴）';
+    copyShotBtn.addEventListener('click', async () => {
+      try {
+        const pngBlob =
+          ann.screenshotBlob.type === 'image/png'
+            ? ann.screenshotBlob
+            : new Blob([await ann.screenshotBlob.arrayBuffer()], { type: 'image/png' });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+        copyShotBtn.textContent = '已复制';
+        window.setTimeout(() => {
+          copyShotBtn.textContent = '复制截图';
+        }, 1500);
+      } catch {
+        triggerDownload(ann.screenshotBlob, ann.screenshotFilename);
+        copyShotBtn.textContent = '已下载';
+        window.setTimeout(() => {
+          copyShotBtn.textContent = '复制截图';
+        }, 1500);
+      }
+    });
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'ann-del';
@@ -163,7 +192,8 @@ function renderTimeline(): void {
       refreshMarkdown();
     });
 
-    top.append(left, delBtn);
+    actions.append(copyShotBtn, delBtn);
+    top.append(left, actions);
 
     const urlDiv = document.createElement('div');
     urlDiv.className = 'ann-url';
@@ -195,9 +225,23 @@ function renderTimeline(): void {
 
     const coords = document.createElement('div');
     coords.className = 'ann-coords';
-    coords.textContent = `红框: x=${ann.box.x}, y=${ann.box.y}, ${ann.box.width}×${ann.box.height} (视口 ${ann.box.viewportWidth}×${ann.box.viewportHeight})`;
+    const extraCount = ann.extraBoxes?.length ?? 0;
+    const blurCount = ann.blurBoxes?.length ?? 0;
+    const extraInfo = [
+      extraCount > 0 ? `共 ${extraCount + 1} 框` : '',
+      blurCount > 0 ? `${blurCount} 处打码` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    coords.textContent = `红框: x=${ann.box.x}, y=${ann.box.y}, ${ann.box.width}×${ann.box.height} (视口 ${ann.box.viewportWidth}×${ann.box.viewportHeight})${extraInfo ? ` · ${extraInfo}` : ''}`;
 
     card.append(top, urlDiv, img, noteInput, coords);
+    if (ann.domContext) {
+      const domDiv = document.createElement('div');
+      domDiv.className = 'ann-dom';
+      domDiv.textContent = `元素: <${ann.domContext.tag}> ${ann.domContext.selector}${ann.domContext.text ? ` · "${ann.domContext.text}"` : ''}`;
+      card.appendChild(domDiv);
+    }
     timelineList.appendChild(card);
   });
 }
@@ -307,7 +351,8 @@ downloadMdBtn.addEventListener('click', () => {
 downloadVideoBtn.addEventListener('click', () => {
   if (!currentSession || !currentVideoBlob) return;
   const stamp = formatFileStamp(currentSession.startedAtMs);
-  triggerDownload(currentVideoBlob, `pathmark-${stamp}.webm`);
+  const ext = getVideoFileExtension(currentSession.mimeType);
+  triggerDownload(currentVideoBlob, `pathmark-${stamp}.${ext}`);
 });
 
 deleteSessionBtn.addEventListener('click', async () => {

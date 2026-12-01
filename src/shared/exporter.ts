@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { formatFileStamp } from './format';
+import { formatFileStamp, getVideoFileExtension } from './format';
 import { generateWalkthroughMarkdown } from './markdown';
 import type { AnnotationRecord, SessionRecord } from './types';
 
@@ -8,6 +8,7 @@ export interface ExportBundleResult {
   zipFilename: string;
   folderName: string;
   markdown: string;
+  videoFilename: string;
 }
 
 export async function buildExportBundle(
@@ -18,6 +19,7 @@ export async function buildExportBundle(
   const stamp = formatFileStamp(session.startedAtMs);
   const folderName = `pathmark-${stamp}`;
   const zipFilename = `${folderName}.zip`;
+  const videoFilename = `recording.${getVideoFileExtension(session.mimeType)}`;
   const markdown = generateWalkthroughMarkdown(session, annotations);
 
   const zip = new JSZip();
@@ -29,7 +31,7 @@ export async function buildExportBundle(
   root.file('report.md', markdown);
 
   if (videoBlob && videoBlob.size > 0) {
-    root.file('recording.webm', videoBlob, { compression: 'STORE' });
+    root.file(videoFilename, videoBlob, { compression: 'STORE' });
   }
 
   const screenshotsDir = root.folder('screenshots');
@@ -53,5 +55,6 @@ export async function buildExportBundle(
     zipFilename,
     folderName,
     markdown,
+    videoFilename,
   };
 }

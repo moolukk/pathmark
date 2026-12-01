@@ -366,16 +366,30 @@ async function runDisplayCaptureScenario(baseUrl) {
     await hudHost.waitFor({ state: 'attached', timeout: 10_000 });
     await appPage.waitForTimeout(1300);
 
-    // Trigger annotation #2 via HUD button
+    // Trigger annotation #2 via HUD button: draw 2 red boxes + 1 blur redaction box on /step2
     await appPage.evaluate(() => {
       const host = document.querySelector('[data-pathmark-hud="true"]');
       host?.shadowRoot?.querySelector('.btn-annotate')?.click();
     });
     await annotatorHost.waitFor({ state: 'attached', timeout: 10_000 });
 
-    await appPage.mouse.move(140, 160);
+    // Red box 1 over the #pay-btn
+    await appPage.mouse.move(60, 140);
     await appPage.mouse.down();
-    await appPage.mouse.move(460, 290, { steps: 6 });
+    await appPage.mouse.move(320, 230, { steps: 6 });
+    await appPage.mouse.up();
+
+    // Red box 2 on the same frame
+    await appPage.mouse.move(500, 140);
+    await appPage.mouse.down();
+    await appPage.mouse.move(640, 220, { steps: 4 });
+    await appPage.mouse.up();
+
+    // Switch to blur/redaction mode and draw a blur box
+    await appPage.locator('[data-pathmark-annotator-shadow="true"] [data-mode="blur"]').click();
+    await appPage.mouse.move(700, 140);
+    await appPage.mouse.down();
+    await appPage.mouse.move(840, 210, { steps: 4 });
     await appPage.mouse.up();
 
     await textarea.waitFor({ state: 'visible', timeout: 5000 });
@@ -414,6 +428,7 @@ async function runDisplayCaptureScenario(baseUrl) {
     assert.ok(videoMetrics.videoWidth > 0, 'Expected non-zero videoWidth');
 
     assert.equal(await reviewPage.locator('.ann-card').count(), 2);
+    assert.equal(await reviewPage.locator('.copy-shot-btn').count(), 2);
     await assertFirstScreenshotHasRedBox(reviewPage);
 
     await reviewPage.locator('.time-btn').nth(1).click();
@@ -425,6 +440,8 @@ async function runDisplayCaptureScenario(baseUrl) {
     assert.ok(mdText?.includes(`${baseUrl}/step2`));
     assert.ok(mdText?.includes('第一步引导按钮太小，不易发现'));
     assert.ok(mdText?.includes('结算按钮与提示文案间距偏窄'));
+    assert.ok(mdText?.includes('同帧共 2 个红框，含 1 处打码'), 'Markdown missing multi-box + blur metadata');
+    assert.ok(mdText?.includes('**目标元素**:'), 'Markdown missing DOM context summary');
 
     // Edit note 1 inline and verify updated note lands in ZIP
     const firstNoteBox = reviewPage.locator('.ann-note').first();
@@ -441,11 +458,11 @@ async function runDisplayCaptureScenario(baseUrl) {
     const zip = await JSZip.loadAsync(await fs.readFile(zipPath));
     const entries = Object.keys(zip.files);
     const mdFile = entries.find((f) => f.endsWith('/report.md'));
-    const videoFile = entries.find((f) => f.endsWith('/recording.webm'));
+    const videoFile = entries.find((f) => f.endsWith('/recording.mp4') || f.endsWith('/recording.webm'));
     const pngFiles = entries.filter((f) => f.includes('/screenshots/') && f.endsWith('.png'));
 
     assert.ok(mdFile, 'Missing report.md in ZIP');
-    assert.ok(videoFile, 'Missing recording.webm in ZIP');
+    assert.ok(videoFile, 'Missing recording.(mp4|webm) in ZIP');
     assert.equal(pngFiles.length, 2, 'Expected 2 PNG screenshots in ZIP');
 
     const zippedMarkdown = await zip.file(mdFile).async('string');
@@ -453,13 +470,21 @@ async function runDisplayCaptureScenario(baseUrl) {
 
     const zippedVideo = await zip.file(videoFile).async('uint8array');
     assert.ok(zippedVideo.byteLength > 1000);
-    assert.deepEqual(Array.from(zippedVideo.slice(0, 4)), [0x1a, 0x45, 0xdf, 0xa3]);
+    if (videoFile.endsWith('.mp4')) {
+      assert.equal(
+        String.fromCharCode(...zippedVideo.slice(4, 8)),
+        'ftyp',
+        'Expected MP4 ftyp box header',
+      );
+    } else {
+      assert.deepEqual(Array.from(zippedVideo.slice(0, 4)), [0x1a, 0x45, 0xdf, 0xa3]);
+    }
 
     const zippedPng = await zip.file(pngFiles[0]).async('uint8array');
     assert.deepEqual(Array.from(zippedPng.slice(0, 4)), [0x89, 0x50, 0x4e, 0x47]);
 
     console.log(
-      `[E2E] Scenario B (getDisplayMedia + ZIP export) passed (duration=${videoMetrics.duration.toFixed(2)}s, entries=${entries.length})`,
+      `[E2E] Scenario B (getDisplayMedia + ZIP export) passed (duration=${videoMetrics.duration.toFixed(2)}s, video=${videoFile.split('/').pop()}, entries=${entries.length})`,
     );
   } finally {
     await context?.close().catch(() => {});

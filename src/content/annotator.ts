@@ -102,22 +102,21 @@ export class AnnotatorOverlay {
           gap: 10px;
           padding: 7px 14px 7px 10px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.86);
-          backdrop-filter: blur(20px) saturate(180%);
-          -webkit-backdrop-filter: blur(20px) saturate(180%);
-          border: 1px solid rgba(255, 255, 255, 0.9);
+          background: rgba(255, 255, 255, 0.54);
+          backdrop-filter: blur(24px) saturate(190%);
+          -webkit-backdrop-filter: blur(24px) saturate(190%);
+          border: 1px solid rgba(255, 255, 255, 0.72);
           color: #0f172a;
           font-size: 12px;
           font-weight: 500;
-          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(148, 163, 184, 0.22);
+          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
           z-index: 3;
         }
         .hint-tag {
           padding: 3px 9px;
           border-radius: 999px;
-          background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 45%, #cdeaff 100%);
-          color: #1e1b4b;
-          border: 1px solid rgba(167, 139, 250, 0.35);
+          background: rgba(15, 23, 42, 0.84);
+          color: #f8fafc;
           font-weight: 700;
           font-size: 11px;
         }
@@ -149,17 +148,18 @@ export class AnnotatorOverlay {
           display: none;
           width: 332px;
           max-width: calc(100vw - 24px);
-          background: rgba(255, 255, 255, 0.88);
-          backdrop-filter: blur(24px) saturate(180%);
-          -webkit-backdrop-filter: blur(24px) saturate(180%);
+          background: rgba(255, 255, 255, 0.62);
+          backdrop-filter: blur(28px) saturate(190%);
+          -webkit-backdrop-filter: blur(28px) saturate(190%);
           color: #0f172a;
-          border: 1px solid rgba(255, 255, 255, 0.92);
+          border: 1px solid rgba(255, 255, 255, 0.74);
           border-radius: 16px;
           padding: 14px;
           box-shadow:
             0 20px 44px rgba(15, 23, 42, 0.16),
             0 2px 8px rgba(15, 23, 42, 0.06),
-            0 0 0 1px rgba(148, 163, 184, 0.22);
+            0 0 0 1px rgba(15, 23, 42, 0.08),
+            inset 0 1px 0 rgba(255, 255, 255, 0.8);
           z-index: 4;
           cursor: default;
         }
@@ -169,7 +169,7 @@ export class AnnotatorOverlay {
           justify-content: space-between;
           margin-bottom: 9px;
           font-size: 11px;
-          color: #64748b;
+          color: #475569;
         }
         .popover-title {
           display: inline-flex;
@@ -180,9 +180,8 @@ export class AnnotatorOverlay {
           color: #0f172a;
         }
         .popover-badge {
-          background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 50%, #cdeaff 100%);
-          color: #1e1b4b;
-          border: 1px solid rgba(167, 139, 250, 0.35);
+          background: rgba(15, 23, 42, 0.84);
+          color: #f8fafc;
           border-radius: 7px;
           padding: 1px 7px;
           font-size: 11px;
@@ -193,27 +192,27 @@ export class AnnotatorOverlay {
           min-height: 78px;
           resize: vertical;
           border-radius: 10px;
-          border: 1px solid rgba(148, 163, 184, 0.38);
-          background: rgba(255, 255, 255, 0.82);
+          border: 1px solid rgba(15, 23, 42, 0.14);
+          background: rgba(255, 255, 255, 0.68);
           color: #0f172a;
           padding: 10px 11px;
           font-size: 13px;
           line-height: 1.5;
           outline: none;
-          transition: border-color 0.15s ease, box-shadow 0.15s ease;
+          transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
         }
         textarea::placeholder {
-          color: #94a3b8;
+          color: #64748b;
         }
         textarea:focus {
-          border-color: #a78bfa;
-          box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.22);
-          background: #ffffff;
+          border-color: #60a5fa;
+          box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
+          background: rgba(255, 255, 255, 0.88);
         }
         .error-text {
           margin-top: 6px;
           font-size: 12px;
-          color: #e11d48;
+          color: #dc2626;
           min-height: 16px;
         }
         .popover-footer {
@@ -225,7 +224,7 @@ export class AnnotatorOverlay {
         }
         .shortcut-tip {
           font-size: 11px;
-          color: #64748b;
+          color: #475569;
         }
         .btn-group {
           display: flex;
@@ -238,25 +237,29 @@ export class AnnotatorOverlay {
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
-          transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+          transition: transform 0.1s ease, background 0.15s ease, box-shadow 0.15s ease;
         }
         button:active { transform: scale(0.97); }
         .btn-cancel {
-          background: rgba(15, 23, 42, 0.055);
-          color: #475569;
-          border: 1px solid rgba(15, 23, 42, 0.08);
+          background: rgba(15, 23, 42, 0.06);
+          color: #334155;
+          border: 1px solid rgba(15, 23, 42, 0.1);
         }
         .btn-cancel:hover {
-          background: rgba(15, 23, 42, 0.09);
+          background: rgba(15, 23, 42, 0.11);
         }
         .btn-submit {
-          background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 42%, #cdeaff 76%, #ccf7e8 100%);
-          color: #1e1b4b;
-          border: 1px solid rgba(167, 139, 250, 0.38);
-          box-shadow: 0 2px 8px rgba(139, 92, 246, 0.16);
+          background:
+            linear-gradient(rgba(15, 23, 42, 0.88), rgba(15, 23, 42, 0.88)) padding-box,
+            linear-gradient(120deg, #93c5fd 0%, #a5b4fc 35%, #6ee7b7 70%, #fde68a 100%) border-box;
+          color: #ffffff;
+          border: 1.5px solid transparent;
+          box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
         }
         .btn-submit:hover {
-          box-shadow: 0 4px 12px rgba(139, 92, 246, 0.24);
+          background:
+            linear-gradient(rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.96)) padding-box,
+            linear-gradient(120deg, #60a5fa 0%, #818cf8 35%, #34d399 70%, #fcd34d 100%) border-box;
         }
         .btn-submit:disabled {
           opacity: 0.6;

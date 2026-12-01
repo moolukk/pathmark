@@ -14,11 +14,11 @@
         margin: 0;
         min-height: 100vh;
         background:
-          radial-gradient(circle at 10% 8%, rgba(255, 214, 234, 0.48), transparent 36%),
-          radial-gradient(circle at 88% 12%, rgba(205, 234, 255, 0.55), transparent 38%),
-          radial-gradient(circle at 82% 88%, rgba(204, 247, 232, 0.48), transparent 40%),
-          radial-gradient(circle at 16% 85%, rgba(228, 216, 255, 0.45), transparent 38%),
-          #f8fafc;
+          radial-gradient(circle at 12% 10%, rgba(147, 197, 253, 0.26), transparent 36%),
+          radial-gradient(circle at 88% 12%, rgba(167, 243, 208, 0.26), transparent 38%),
+          radial-gradient(circle at 82% 88%, rgba(196, 181, 253, 0.20), transparent 40%),
+          radial-gradient(circle at 16% 85%, rgba(253, 230, 138, 0.20), transparent 38%),
+          #e8edf3;
         color: #0f172a;
       }
       .topbar {
@@ -31,10 +31,10 @@
         gap: 16px;
         flex-wrap: wrap;
         padding: 12px 24px;
-        background: rgba(255, 255, 255, 0.78);
-        backdrop-filter: blur(22px) saturate(180%);
-        -webkit-backdrop-filter: blur(22px) saturate(180%);
-        border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+        background: rgba(255, 255, 255, 0.56);
+        backdrop-filter: blur(24px) saturate(185%);
+        -webkit-backdrop-filter: blur(24px) saturate(185%);
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
       }
       .topbar-left {
         display: flex;
@@ -53,8 +53,10 @@
         width: 22px;
         height: 22px;
         border-radius: 7px;
-        background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 45%, #cdeaff 80%, #ccf7e8 100%);
-        border: 1px solid rgba(167, 139, 250, 0.42);
+        background:
+          linear-gradient(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.78)) padding-box,
+          linear-gradient(125deg, #93c5fd 0%, #a5b4fc 35%, #6ee7b7 70%, #fde68a 100%) border-box;
+        border: 1.5px solid transparent;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -63,12 +65,12 @@
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: #f43f5e;
+        background: #ef4444;
       }
       select {
-        background: rgba(255, 255, 255, 0.85);
+        background: rgba(255, 255, 255, 0.65);
         color: #0f172a;
-        border: 1px solid rgba(148, 163, 184, 0.32);
+        border: 1px solid rgba(15, 23, 42, 0.12);
         border-radius: 10px;
         padding: 7px 11px;
         font-size: 13px;
@@ -92,30 +94,33 @@
       button:active { transform: scale(0.98); }
       button:disabled { opacity: 0.45; cursor: not-allowed; }
       .btn-primary {
-        background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 42%, #cdeaff 76%, #ccf7e8 100%);
-        color: #1e1b4b;
-        border: 1px solid rgba(167, 139, 250, 0.42);
-        box-shadow: 0 3px 10px rgba(139, 92, 246, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+        background:
+          linear-gradient(rgba(15, 23, 42, 0.88), rgba(15, 23, 42, 0.88)) padding-box,
+          linear-gradient(120deg, #93c5fd 0%, #a5b4fc 35%, #6ee7b7 70%, #fde68a 100%) border-box;
+        color: #ffffff;
+        border: 1.5px solid transparent;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
       }
       .btn-primary:hover {
-        box-shadow: 0 5px 14px rgba(139, 92, 246, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+        background:
+          linear-gradient(rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.96)) padding-box,
+          linear-gradient(120deg, #60a5fa 0%, #818cf8 35%, #34d399 70%, #fcd34d 100%) border-box;
       }
       .btn-secondary {
-        background: rgba(255, 255, 255, 0.84);
-        color: #334155;
-        border: 1px solid rgba(148, 163, 184, 0.30);
+        background: rgba(255, 255, 255, 0.62);
+        color: #1e293b;
+        border: 1px solid rgba(15, 23, 42, 0.10);
       }
       .btn-secondary:hover {
-        background: #ffffff;
-        border-color: rgba(148, 163, 184, 0.48);
+        background: rgba(255, 255, 255, 0.88);
       }
       .btn-danger {
-        background: rgba(255, 241, 242, 0.88);
-        color: #be123c;
-        border: 1px solid rgba(244, 63, 94, 0.26);
+        background: rgba(254, 242, 242, 0.68);
+        color: #b91c1c;
+        border: 1px solid rgba(239, 68, 68, 0.24);
       }
       .btn-danger:hover {
-        background: #ffe4e6;
+        background: rgba(254, 226, 226, 0.92);
       }
       .container {
         max-width: 1400px;
@@ -126,13 +131,13 @@
         margin: 60px auto;
         max-width: 520px;
         text-align: center;
-        background: rgba(255, 255, 255, 0.82);
-        backdrop-filter: blur(20px);
-        border: 1px solid rgba(255, 255, 255, 0.92);
-        box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(148, 163, 184, 0.16);
+        background: rgba(255, 255, 255, 0.56);
+        backdrop-filter: blur(22px);
+        border: 1px solid rgba(255, 255, 255, 0.76);
+        box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.05);
         border-radius: 20px;
         padding: 36px 24px;
-        color: #64748b;
+        color: #475569;
       }
       .empty-state h2 { color: #0f172a; }
       .grid {
@@ -145,14 +150,14 @@
         .grid { grid-template-columns: 1fr; }
       }
       .card {
-        background: rgba(255, 255, 255, 0.78);
-        backdrop-filter: blur(22px) saturate(180%);
-        -webkit-backdrop-filter: blur(22px) saturate(180%);
-        border: 1px solid rgba(255, 255, 255, 0.92);
+        background: rgba(255, 255, 255, 0.56);
+        backdrop-filter: blur(24px) saturate(185%);
+        -webkit-backdrop-filter: blur(24px) saturate(185%);
+        border: 1px solid rgba(255, 255, 255, 0.76);
         box-shadow:
-          0 12px 32px rgba(15, 23, 42, 0.07),
-          0 0 0 1px rgba(148, 163, 184, 0.16),
-          inset 0 1px 0 rgba(255, 255, 255, 0.92);
+          0 12px 32px rgba(15, 23, 42, 0.08),
+          0 0 0 1px rgba(15, 23, 42, 0.05),
+          inset 0 1px 0 rgba(255, 255, 255, 0.85);
         border-radius: 18px;
         padding: 18px;
       }
@@ -179,7 +184,7 @@
         gap: 14px;
         margin-top: 14px;
         font-size: 13px;
-        color: #64748b;
+        color: #475569;
       }
       .meta-row strong { color: #0f172a; }
       .md-section {
@@ -196,14 +201,14 @@
       }
       pre {
         margin: 0;
-        background: rgba(248, 250, 252, 0.9);
-        border: 1px solid rgba(148, 163, 184, 0.26);
+        background: rgba(255, 255, 255, 0.65);
+        border: 1px solid rgba(15, 23, 42, 0.10);
         border-radius: 12px;
         padding: 14px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 12px;
         line-height: 1.6;
-        color: #1e293b;
+        color: #0f172a;
         white-space: pre-wrap;
         word-break: break-word;
         max-height: 420px;
@@ -226,9 +231,9 @@
         gap: 14px;
       }
       .ann-card {
-        background: rgba(255, 255, 255, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        background: rgba(255, 255, 255, 0.62);
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.06);
         border-radius: 14px;
         padding: 12px;
       }
@@ -246,9 +251,8 @@
         min-width: 0;
       }
       .ann-index {
-        background: linear-gradient(135deg, #ffd6ea 0%, #e4d8ff 50%, #cdeaff 100%);
-        color: #1e1b4b;
-        border: 1px solid rgba(167, 139, 250, 0.36);
+        background: rgba(15, 23, 42, 0.86);
+        color: #ffffff;
         font-size: 11px;
         font-weight: 700;
         padding: 2px 8px;
@@ -256,16 +260,16 @@
         flex-shrink: 0;
       }
       .time-btn {
-        background: rgba(238, 242, 255, 0.9);
-        color: #4338ca;
-        border: 1px solid rgba(129, 140, 248, 0.28);
+        background: rgba(255, 255, 255, 0.72);
+        color: #1e293b;
+        border: 1px solid rgba(15, 23, 42, 0.12);
         padding: 3px 9px;
         border-radius: 7px;
         font-size: 12px;
         font-variant-numeric: tabular-nums;
       }
       .time-btn:hover {
-        background: #e0e7ff;
+        background: #ffffff;
       }
       .ann-del {
         background: transparent;
@@ -273,17 +277,17 @@
         padding: 4px 8px;
         font-size: 12px;
       }
-      .ann-del:hover { color: #e11d48; }
+      .ann-del:hover { color: #dc2626; }
       .ann-url {
         font-size: 12px;
-        color: #64748b;
+        color: #475569;
         word-break: break-all;
         margin-bottom: 8px;
       }
       .ann-shot {
         width: 100%;
         border-radius: 10px;
-        border: 1px solid rgba(148, 163, 184, 0.28);
+        border: 1px solid rgba(15, 23, 42, 0.10);
         cursor: zoom-in;
         display: block;
         margin-bottom: 8px;
@@ -291,9 +295,9 @@
       .ann-note {
         width: 100%;
         min-height: 64px;
-        background: rgba(255, 255, 255, 0.92);
+        background: rgba(255, 255, 255, 0.72);
         color: #0f172a;
-        border: 1px solid rgba(148, 163, 184, 0.34);
+        border: 1px solid rgba(15, 23, 42, 0.14);
         border-radius: 10px;
         padding: 8px 10px;
         font-size: 13px;
@@ -302,8 +306,9 @@
         outline: none;
       }
       .ann-note:focus {
-        border-color: #a78bfa;
-        box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.2);
+        border-color: #60a5fa;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2);
+        background: rgba(255, 255, 255, 0.92);
       }
       .ann-coords {
         margin-top: 6px;
@@ -314,7 +319,7 @@
         position: fixed;
         inset: 0;
         background: rgba(15, 23, 42, 0.72);
-        backdrop-filter: blur(10px);
+        backdrop-filter: blur(12px);
         display: none;
         align-items: center;
         justify-content: center;
@@ -373,7 +378,7 @@
         <section class="card">
           <div class="timeline-head">
             <span class="timeline-title">时间轴标注 (<span id="annCount">0</span>)</span>
-            <span style="font-size: 12px; color: #64748b;">点击时间戳跳转对应视频画面</span>
+            <span style="font-size: 12px; color: #475569;">点击时间戳跳转对应视频画面</span>
           </div>
           <div id="timelineList" class="timeline-list"></div>
         </section>

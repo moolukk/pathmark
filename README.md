@@ -31,6 +31,10 @@ Traditional screen recordings are low signal-to-noise: engineers and AI Agents h
 **PathMark** is a 100% local-first Chrome extension (zero backend, zero telemetry) that lets you press **`Alt+A`** anytime during a product walkthrough to freeze the frame, draw crisp red boxes (plus irreversible privacy blur), attach per-box notes, and immediately return to browsing. When you finish, PathMark generates a structured **Markdown timeline report + MP4 video + full-DPI annotated screenshots** — ready to drop straight into Claude / Cursor / Codex / Antigravity or a GitHub Issue.
 
 <p align="center">
+  <img src="./docs/screenshots/demo.gif" alt="PathMark 12-Second Walkthrough Demo" width="96%" />
+</p>
+
+<p align="center">
   <img src="./docs/screenshots/annotator-en.png" alt="PathMark Frosted Glass Annotator" width="96%" />
 </p>
 
